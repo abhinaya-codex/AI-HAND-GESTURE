@@ -1,0 +1,2196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Abhinaya AI — Holographic Workspace</title>
+<meta name="description" content="A browser-based holographic workspace controlled entirely by hand gestures. No downloads. No install." />
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#05060c" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --void:#0a0603;
+  --deep-blue:#1a0f05;
+  --panel:#1c130ccc;
+  --cyan:#ff9a3c;
+  --cyan-dim:#ff9a3c55;
+  --purple:#ff5722;
+  --purple-dim:#ff572255;
+  --ink:#ffe8cc;
+  --ink-dim:#c9a179;
+  --danger:#ff2d55;
+  --ok:#5cffb0;
+  --radius:16px;
+  --glass-blur:18px;
+  --motion:1;
+}
+[data-theme="light"]{
+  --void:#f6efe4;
+  --deep-blue:#f0e0c8;
+  --panel:#fffaf0aa;
+  --ink:#2a1806;
+  --ink-dim:#7a5a3a;
+}
+[data-reduce-motion="true"] *{ animation-duration:.001s !important; transition-duration:.001s !important; }
+[data-textsize="large"]{ font-size:112%; }
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{height:100%; background:var(--void); color:var(--ink); font-family:'Rajdhani',sans-serif; overflow-x:hidden;}
+/* The landing page scrolls with normal document/body scrolling (most reliable across
+   installed-PWA / standalone / in-app-browser contexts). Only once the user enters the
+   3D workspace do we lock body scroll, since the workspace is a fixed full-bleed canvas. */
+body.app-active{ overflow:hidden; height:100%; }
+button{font-family:inherit; cursor:pointer;}
+a{color:var(--cyan);}
+.hidden{display:none !important;}
+::-webkit-scrollbar{width:6px;} ::-webkit-scrollbar-thumb{background:var(--cyan-dim); border-radius:4px;}
+
+/* ---------- shared glass panel ---------- */
+.glass{
+  background:linear-gradient(160deg, rgba(20,26,56,.55), rgba(10,13,32,.75));
+  border:1px solid rgba(43,233,255,.25);
+  border-radius:var(--radius);
+  backdrop-filter:blur(var(--glass-blur));
+  -webkit-backdrop-filter:blur(var(--glass-blur));
+  box-shadow:0 0 0 1px rgba(162,75,255,.08), 0 8px 40px rgba(0,0,0,.5), inset 0 0 30px rgba(43,233,255,.04);
+}
+[data-theme="light"] .glass{ box-shadow:0 8px 30px rgba(30,40,90,.12), inset 0 0 20px rgba(43,233,255,.06); }
+.glow-border{ position:relative; }
+.glow-border::before{
+  content:''; position:absolute; inset:-1px; border-radius:inherit; padding:1px;
+  background:linear-gradient(120deg, var(--cyan), var(--purple), var(--cyan));
+  background-size:200% 200%;
+  -webkit-mask:linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor; mask-composite:exclude;
+  animation:borderFlow 6s linear infinite; opacity:.55; pointer-events:none;
+}
+@keyframes borderFlow{ 0%{background-position:0% 50%;} 100%{background-position:200% 50%;} }
+
+/* ---------- particle backdrop ---------- */
+#particleField{ position:fixed; inset:0; z-index:0; pointer-events:none; }
+
+/* ================= LANDING ================= */
+#landing{
+  position:relative; z-index:50; width:100%; min-height:100%;
+  overflow-x:hidden;
+  background:
+    radial-gradient(circle at 30% 20%, rgba(162,75,255,.16), transparent 45%),
+    radial-gradient(circle at 75% 75%, rgba(43,233,255,.14), transparent 50%),
+    var(--void);
+  text-align:center;
+}
+.landing-hero{
+  min-height:100vh; min-height:100dvh; width:100%; box-sizing:border-box;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:70px 24px 24px;
+}
+.eyebrow{ font-family:'Orbitron',sans-serif; letter-spacing:.5em; font-size:11px; color:var(--cyan); text-transform:uppercase; opacity:.85; margin-bottom:18px;}
+.hero-title{
+  font-family:'Orbitron',sans-serif; font-weight:900; font-size:clamp(38px,9vw,104px); line-height:1;
+  background:linear-gradient(100deg, var(--ink) 10%, var(--cyan) 45%, var(--purple) 70%, var(--ink) 95%);
+  background-size:300% auto; -webkit-background-clip:text; background-clip:text; color:transparent;
+  animation:shine 7s ease-in-out infinite; text-shadow:0 0 60px rgba(43,233,255,.25);
+}
+@keyframes shine{ 0%,100%{background-position:0% 50%;} 50%{background-position:100% 50%;} }
+.hero-sub{ font-family:'Inter',sans-serif; font-weight:400; font-size:clamp(15px,1.8vw,18px); line-height:1.65; color:var(--ink-dim); max-width:600px; margin:22px auto 0; letter-spacing:.005em; }
+#coreCanvas{ width:min(78vw,560px); height:min(78vw,560px); margin:10px auto -30px; }
+.cta-row{ display:flex; gap:16px; margin-top:36px; flex-wrap:wrap; justify-content:center; }
+.btn{
+  font-family:'Rajdhani',sans-serif; font-weight:700; letter-spacing:.04em; font-size:16px; padding:14px 30px; border-radius:999px;
+  border:1px solid var(--cyan-dim); color:var(--ink); background:rgba(43,233,255,.06); transition:transform .2s, box-shadow .2s, background .2s;
+}
+.btn:hover{ transform:translateY(-2px); box-shadow:0 0 24px rgba(43,233,255,.35); background:rgba(43,233,255,.14); }
+.btn.primary{ background:linear-gradient(100deg, var(--cyan), var(--purple)); color:#050614; border:none; }
+.btn.primary:hover{ box-shadow:0 0 30px rgba(162,75,255,.55); }
+.btn.ghost{ background:transparent; }
+.btn:focus-visible{ outline:2px solid var(--cyan); outline-offset:3px; }
+.scroll-cue{
+  margin-top:52px; background:none; border:none; color:var(--ink-dim);
+  display:flex; flex-direction:column; align-items:center; gap:8px;
+  font-family:'Rajdhani',sans-serif; font-weight:600; font-size:11px; letter-spacing:.22em; text-transform:uppercase;
+  opacity:.65; transition:opacity .2s, color .2s;
+}
+.scroll-cue:hover{ opacity:1; color:var(--cyan); }
+.scroll-cue svg{ animation:bob 1.8s ease-in-out infinite; }
+@keyframes bob{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(5px); } }
+.capability-grid{
+  max-width:1080px; width:100%; margin:0 auto; box-sizing:border-box;
+  padding:8px 24px 8px; display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:16px;
+}
+.capability-card{ padding:26px 22px; text-align:left; }
+.capability-card .cap-icon{ font-size:22px; display:block; margin-bottom:16px; filter:drop-shadow(0 0 8px rgba(43,233,255,.35)); }
+.capability-card h3{ font-family:'Rajdhani',sans-serif; font-weight:700; font-size:13.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--cyan); margin-bottom:9px; }
+.capability-card p{ font-family:'Inter',sans-serif; font-weight:400; font-size:13.5px; line-height:1.6; color:var(--ink-dim); }
+.landing-footer{
+  max-width:1080px; width:100%; margin:40px auto 0; box-sizing:border-box;
+  padding:24px 24px 44px; border-top:1px solid rgba(43,233,255,.14);
+  display:flex; flex-wrap:wrap; gap:10px 20px; justify-content:space-between; align-items:center;
+  font-family:'Inter',sans-serif; font-size:12.5px; color:var(--ink-dim);
+}
+.credit a{ font-weight:600; text-decoration:none; border-bottom:1px dotted var(--cyan-dim); }
+.credit a:hover{ color:var(--purple); }
+.scan-badge{ position:absolute; top:22px; right:24px; font-size:11px; color:var(--ink-dim); letter-spacing:.15em; font-family:'Orbitron'; display:flex; gap:8px; align-items:center;}
+.dot-live{ width:7px; height:7px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px var(--ok); animation:pulse 1.6s ease-in-out infinite; }
+@keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.3;} }
+@media (max-width:600px){
+  .landing-footer{ justify-content:center; text-align:center; }
+}
+
+/* ================= CALIBRATION ================= */
+#calibration{ position:fixed; inset:0; z-index:45; display:flex; align-items:center; justify-content:center; background:rgba(3,4,10,.92); backdrop-filter:blur(6px); }
+.calib-card{ width:min(94vw,560px); padding:34px; text-align:center; }
+.calib-steps{ display:flex; gap:6px; justify-content:center; margin-bottom:22px; }
+.calib-steps span{ width:34px; height:4px; border-radius:4px; background:rgba(255,255,255,.12); }
+.calib-steps span.done{ background:var(--cyan); box-shadow:0 0 8px var(--cyan); }
+.calib-steps span.active{ background:var(--purple); box-shadow:0 0 10px var(--purple); }
+.calib-title{ font-family:'Orbitron'; font-size:20px; margin-bottom:10px;}
+.calib-body{ color:var(--ink-dim); font-size:15px; line-height:1.6; margin-bottom:20px; min-height:70px;}
+.calib-check{ color:var(--ok); font-weight:700; font-size:14px; margin:-10px 0 16px; letter-spacing:.03em; animation:pulse 1s ease-in-out infinite; }
+.calib-video-wrap{ position:relative; width:100%; aspect-ratio:4/3; border-radius:12px; overflow:hidden; margin-bottom:20px; background:#000; border:1px solid var(--cyan-dim);}
+.calib-video-wrap video, .calib-video-wrap canvas{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+.calib-nav{ display:flex; justify-content:center; gap:14px; }
+
+/* ================= WORKSPACE ================= */
+#workspace{ position:fixed; inset:0; z-index:10; }
+#video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); opacity:.34; }
+#skeleton{ position:absolute; inset:0; width:100%; height:100%; z-index:2; }
+#three-canvas{ position:absolute; inset:0; width:100%; height:100%; z-index:3; }
+#drawLayer{ position:absolute; inset:0; width:100%; height:100%; z-index:4; pointer-events:none; }
+.vignette{ position:absolute; inset:0; z-index:5; pointer-events:none; background:radial-gradient(circle at 50% 50%, transparent 55%, rgba(0,0,0,.55) 100%); }
+
+/* top bar */
+.topbar{ position:absolute; top:16px; left:16px; right:16px; z-index:20; display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none;}
+.topbar>*{ pointer-events:auto; }
+.brand-chip{ display:flex; align-items:center; gap:10px; padding:10px 16px; font-family:'Orbitron'; font-size:13px; letter-spacing:.12em;}
+.brand-chip .dot{ width:8px; height:8px; border-radius:50%; background:var(--cyan); box-shadow:0 0 8px var(--cyan); }
+.mode-tabs{ display:flex; gap:6px; padding:6px; flex-wrap:wrap; max-width:60vw; }
+.mode-tab{ border:none; background:transparent; color:var(--ink-dim); padding:8px 14px; border-radius:999px; font-size:13px; font-weight:600; letter-spacing:.03em; transition:.2s;}
+.mode-tab.active{ background:linear-gradient(100deg, var(--cyan-dim), var(--purple-dim)); color:var(--ink); box-shadow:0 0 12px rgba(255,154,60,.25); }
+.mode-tab:hover{ color:var(--ink); }
+.top-actions{ display:flex; gap:8px; }
+.icon-btn{ width:38px; height:38px; border-radius:10px; border:1px solid var(--cyan-dim); background:rgba(10,13,32,.5); color:var(--ink); font-size:16px; display:flex; align-items:center; justify-content:center; transition:.2s;}
+.icon-btn:hover{ box-shadow:0 0 12px rgba(43,233,255,.35); transform:translateY(-1px); }
+.icon-btn.active{ background:var(--cyan); color:#04121a; }
+
+/* HUD left: gesture + confidence */
+.hud-left{ position:absolute; left:16px; top:78px; z-index:20; width:230px; padding:16px; }
+.hud-row{ display:flex; justify-content:space-between; font-size:12px; color:var(--ink-dim); margin-bottom:6px; letter-spacing:.05em;}
+.gesture-name{ font-family:'Orbitron'; font-size:15px; margin:6px 0 10px; color:var(--cyan); text-transform:uppercase; letter-spacing:.08em; }
+.meter{ height:6px; border-radius:4px; background:rgba(255,255,255,.08); overflow:hidden; margin-bottom:12px;}
+.meter>i{ display:block; height:100%; background:linear-gradient(90deg,var(--cyan),var(--purple)); width:0%; transition:width .12s; }
+.hand-badges{ display:flex; gap:6px; margin-top:4px; }
+.hand-badge{ font-size:10px; padding:3px 8px; border-radius:999px; border:1px solid var(--cyan-dim); color:var(--ink-dim);}
+.hand-badge.on{ color:var(--void); background:var(--cyan); border-color:var(--cyan); }
+.fps-line{ font-size:11px; color:var(--ink-dim); margin-top:10px; display:flex; justify-content:space-between; }
+
+/* floating toolbar bottom */
+.toolbar{ position:absolute; left:50%; bottom:20px; transform:translateX(-50%); z-index:20; display:flex; align-items:center; gap:6px; padding:10px; max-width:94vw; overflow-x:auto; }
+.tool-btn{ display:flex; flex-direction:column; align-items:center; gap:4px; border:none; background:transparent; color:var(--ink-dim); padding:8px 12px; border-radius:12px; font-size:10px; letter-spacing:.04em; white-space:nowrap; transition:.15s;}
+.tool-btn .ic{ font-size:19px; }
+.tool-btn:hover{ background:rgba(43,233,255,.1); color:var(--ink); }
+.tool-sep{ width:1px; height:30px; background:rgba(255,255,255,.12); margin:0 4px; flex-shrink:0;}
+
+/* right inspector */
+.inspector{ position:absolute; right:16px; top:78px; z-index:20; width:210px; padding:16px; }
+.inspector h4{ font-family:'Orbitron'; font-size:12px; letter-spacing:.1em; color:var(--ink-dim); margin-bottom:10px; }
+.color-row{ display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
+.swatch{ width:22px; height:22px; border-radius:50%; border:2px solid transparent; }
+.swatch.sel{ border-color:#fff; }
+.slider-row{ margin-bottom:10px; }
+.slider-row label{ font-size:11px; color:var(--ink-dim); display:flex; justify-content:space-between; }
+input[type=range]{ width:100%; accent-color:var(--cyan); }
+.mini-btn{ width:100%; font-size:12px; padding:8px; border-radius:8px; border:1px solid var(--cyan-dim); background:rgba(43,233,255,.05); color:var(--ink); margin-bottom:6px; font-weight:600;}
+.mini-btn:hover{ background:rgba(43,233,255,.15); }
+.mini-btn.danger{ border-color:#ff4d6d55; color:#ff8fa0; }
+.mini-btn.danger:hover{ background:rgba(255,77,109,.12); }
+.empty-note{ font-size:12px; color:var(--ink-dim); line-height:1.5; }
+
+/* history strip */
+.history-strip{ position:absolute; left:16px; bottom:100px; z-index:20; padding:8px 12px; display:flex; gap:8px; font-size:11px; color:var(--ink-dim); align-items:center;}
+.history-strip b{ color:var(--cyan); }
+
+/* modals */
+.modal-backdrop{ position:fixed; inset:0; background:rgba(2,3,8,.7); backdrop-filter:blur(4px); z-index:60; display:flex; align-items:center; justify-content:center; }
+.modal{ width:min(92vw,520px); max-height:82vh; overflow:auto; padding:26px; }
+.modal h3{ font-family:'Orbitron'; font-size:18px; margin-bottom:14px; color:var(--cyan); }
+.kbd-row{ display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid rgba(255,255,255,.06); font-size:14px;}
+.kbd{ background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.15); border-radius:6px; padding:2px 8px; font-family:monospace; font-size:12px;}
+.modal-close{ position:absolute; top:14px; right:14px; }
+.modal{ position:relative; }
+.toggle-row{ display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid rgba(255,255,255,.06); font-size:14px;}
+.switch{ width:42px; height:24px; border-radius:999px; background:rgba(255,255,255,.15); position:relative; border:none; flex-shrink:0;}
+.switch::after{ content:''; position:absolute; width:18px; height:18px; border-radius:50%; background:#fff; top:3px; left:3px; transition:.2s; }
+.switch.on{ background:var(--cyan); }
+.switch.on::after{ left:21px; }
+
+/* toast */
+#toast{ position:fixed; bottom:110px; left:50%; transform:translateX(-50%); z-index:70; padding:10px 20px; border-radius:999px; font-size:13px; opacity:0; transition:opacity .3s, transform .3s; pointer-events:none;}
+#toast.show{ opacity:1; transform:translateX(-50%) translateY(-6px); }
+
+.cam-status{ position:absolute; top:78px; left:50%; transform:translateX(-50%); z-index:35; padding:12px 18px; display:flex; align-items:center; gap:14px; font-size:13px; border-color:#ff4d6d55 !important; max-width:88vw; }
+#camStatusText{ color:#ff9fae; }
+#micToggle.active{ background:#ff4d6d; color:#fff; box-shadow:0 0 14px rgba(255,77,109,.6); animation:micPulse 1.4s ease-in-out infinite; }
+@keyframes micPulse{ 0%,100%{box-shadow:0 0 8px rgba(255,77,109,.5);} 50%{box-shadow:0 0 22px rgba(255,77,109,.85);} }
+.listening-pill{ position:absolute; top:78px; right:16px; z-index:25; padding:8px 14px; display:flex; align-items:center; gap:8px; font-size:12px; color:var(--ink-dim); }
+.listen-dot{ width:8px; height:8px; border-radius:50%; background:#ff4d6d; box-shadow:0 0 8px #ff4d6d; animation:pulse 1s ease-in-out infinite; }
+
+@media (max-width:760px){
+  .hud-left, .inspector{ display:none; }
+  .mode-tabs{ max-width:44vw; }
+  .brand-chip span.full{ display:none; }
+}
+</style>
+</head>
+<body data-theme="dark" data-reduce-motion="false">
+
+<canvas id="particleField"></canvas>
+
+<!-- ============ LANDING ============ -->
+<section id="landing">
+  <div class="landing-hero">
+    <div class="scan-badge"><span class="dot-live"></span> BROWSER-NATIVE · NO INSTALL</div>
+    <div class="eyebrow">Real hands. Real hologram. Zero downloads.</div>
+    <canvas id="coreCanvas"></canvas>
+    <h1 class="hero-title">ABHINAYA&nbsp;AI</h1>
+    <p class="hero-sub">A holographic workspace you operate with your bare hands. Point your webcam, spawn light-formed objects out of nothing, and grab, spin, resize and throw them — the Stark-workshop computer, running entirely inside your browser tab.</p>
+    <div class="cta-row">
+      <button class="btn primary" id="enterBtn">Enter the Workspace</button>
+      <button class="btn ghost" id="tutorialBtnLanding">Watch gesture guide</button>
+    </div>
+    <button class="scroll-cue" id="scrollCue" aria-label="Scroll to see what it can do">
+      <span>What it can do</span>
+      <svg width="14" height="9" viewBox="0 0 14 9" fill="none"><path d="M1 1L7 7L13 1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+
+  <div class="capability-grid">
+    <div class="glass capability-card">
+      <span class="cap-icon">✋</span>
+      <h3>Bare-hand gestures</h3>
+      <p>Pinch to grab, drag and twist to rotate, fist to orbit the camera, spread two hands to resize or zoom, swipe to fling — plus finger-count signs for undo, redo, duplicate and lock.</p>
+    </div>
+    <div class="glass capability-card">
+      <span class="cap-icon">🎙</span>
+      <h3>Voice commands</h3>
+      <p>Spawn objects, change colors, duplicate, undo, or switch modes hands-free — the workspace replies out loud and confirms every action.</p>
+    </div>
+    <div class="glass capability-card">
+      <span class="cap-icon">🧭</span>
+      <h3>Six workspace modes</h3>
+      <p>Creative, Sandbox, Engineering, Whiteboard, Presentation, and a live Solar System — each tuned for a different kind of session.</p>
+    </div>
+    <div class="glass capability-card">
+      <span class="cap-icon">⚡</span>
+      <h3>Zero install</h3>
+      <p>Runs entirely inside one browser tab. Add it to your home screen for an offline-ready, app-like experience — no app store required.</p>
+    </div>
+  </div>
+
+  <footer class="landing-footer">
+    <span class="credit">Designed &amp; built by <a href="https://github.com/abhinaya-codex" target="_blank" rel="noopener">Abhinaya Tripathee (CoDex)</a></span>
+    <span class="footer-meta">Camera stays on your device · No downloads</span>
+  </footer>
+</section>
+
+<!-- ============ CALIBRATION WIZARD ============ -->
+<section id="calibration" class="hidden">
+  <div class="glass glow-border calib-card">
+    <div class="calib-steps" id="calibSteps"></div>
+    <div class="calib-title" id="calibTitle">Step</div>
+    <div class="calib-video-wrap">
+      <video id="calibVideo" autoplay playsinline muted></video>
+      <canvas id="calibCanvas"></canvas>
+    </div>
+    <div class="calib-body" id="calibBody">…</div>
+    <div class="calib-check hidden" id="calibCheck">✅ Detected — nicely done!</div>
+    <div class="calib-nav">
+      <button class="btn ghost" id="calibBack">Back</button>
+      <button class="btn primary" id="calibNext">Continue</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WORKSPACE ============ -->
+<main id="workspace" class="hidden">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="skeleton"></canvas>
+  <canvas id="three-canvas"></canvas>
+  <canvas id="drawLayer"></canvas>
+  <div class="vignette"></div>
+
+  <div class="glass cam-status hidden" id="camStatus">
+    <span id="camStatusText">Camera unavailable</span>
+    <button class="btn ghost" id="camRetryBtn" style="padding:6px 14px; font-size:12px;">Retry camera</button>
+  </div>
+
+  <div class="topbar">
+    <div class="glass brand-chip"><span class="dot"></span> ABHINAYA·AI <span class="full">— live</span></div>
+    <div class="glass mode-tabs" id="modeTabs"></div>
+    <div class="top-actions">
+      <button class="icon-btn glass" id="micToggle" title="Voice commands (say things like 'spawn a cube')">🎤</button>
+      <button class="icon-btn glass" id="voiceToggle" title="Voice feedback">🔊</button>
+      <button class="icon-btn glass" id="themeToggle" title="Toggle theme">🌗</button>
+      <button class="icon-btn glass" id="helpBtn" title="Gesture &amp; voice command guide">❔</button>
+      <button class="icon-btn glass" id="shortcutsBtn" title="Keyboard shortcuts">⌘</button>
+      <button class="icon-btn glass" id="a11yBtn" title="Accessibility">♿</button>
+      <button class="icon-btn glass" id="exitBtn" title="Exit workspace">✕</button>
+    </div>
+  </div>
+
+  <div class="glass listening-pill hidden" id="listeningPill">
+    <span class="listen-dot"></span> <span id="listeningText">Listening…</span>
+  </div>
+
+  <div class="glass hud-left">
+    <div class="hud-row"><span>GESTURE</span><span id="handCount">0 hands</span></div>
+    <div class="gesture-name" id="gestureName">—</div>
+    <div class="hud-row"><span>Confidence</span><span id="confVal">0%</span></div>
+    <div class="meter"><i id="confBar"></i></div>
+    <div class="hand-badges">
+      <span class="hand-badge" id="badgeL">LEFT</span>
+      <span class="hand-badge" id="badgeR">RIGHT</span>
+    </div>
+    <div class="fps-line"><span id="fpsVal">60 FPS</span><span id="objCount">0 objects</span></div>
+  </div>
+
+  <div class="glass inspector" id="inspector">
+    <h4>SELECTED OBJECT</h4>
+    <div class="empty-note" id="inspectorEmpty">Pinch an object to select it. Its controls will appear here.</div>
+    <div id="inspectorBody" class="hidden">
+      <div class="color-row" id="colorRow"></div>
+      <div class="slider-row">
+        <label><span>Transparency</span><span id="opacVal">80%</span></label>
+        <input type="range" id="opacSlider" min="10" max="100" value="80">
+      </div>
+      <button class="mini-btn" id="dupBtn">⎘ Duplicate</button>
+      <button class="mini-btn" id="lockBtn">🔒 Lock</button>
+      <button class="mini-btn danger" id="delBtn">🗑 Delete</button>
+    </div>
+  </div>
+
+  <div class="glass history-strip">
+    <span>Objects: <b id="histCount">0</b></span>
+    <span>·</span>
+    <span id="modeLabel">Creative</span>
+  </div>
+
+  <div class="glass toolbar" id="toolbar"></div>
+</main>
+
+<div id="toast" class="glass"></div>
+
+<!-- ===== Shortcuts modal ===== -->
+<div class="modal-backdrop hidden" id="shortcutsModal">
+  <div class="glass glow-border modal">
+    <button class="icon-btn modal-close" data-close="shortcutsModal">✕</button>
+    <h3>Keyboard Shortcuts</h3>
+    <div class="kbd-row"><span>Undo</span><span class="kbd">Ctrl+Z</span></div>
+    <div class="kbd-row"><span>Redo</span><span class="kbd">Ctrl+Shift+Z</span></div>
+    <div class="kbd-row"><span>Delete selected</span><span class="kbd">Delete</span></div>
+    <div class="kbd-row"><span>Duplicate selected</span><span class="kbd">Ctrl+D</span></div>
+    <div class="kbd-row"><span>Clear scene</span><span class="kbd">Shift+C</span></div>
+    <div class="kbd-row"><span>Screenshot</span><span class="kbd">Ctrl+S</span></div>
+    <div class="kbd-row"><span>Toggle draw mode</span><span class="kbd">D</span></div>
+    <div class="kbd-row"><span>Toggle voice feedback</span><span class="kbd">V</span></div>
+    <div class="kbd-row"><span>Toggle voice commands (mic)</span><span class="kbd">M</span></div>
+    <div class="kbd-row"><span>Zoom in / out</span><span class="kbd">+ / -</span></div>
+    <div class="kbd-row"><span>Open gesture &amp; voice help</span><span class="kbd">H</span></div>
+    <div class="kbd-row"><span>Switch modes</span><span class="kbd">1 – 7</span></div>
+    <div class="kbd-row"><span>Toggle theme</span><span class="kbd">T</span></div>
+  </div>
+</div>
+
+<!-- ===== Accessibility modal ===== -->
+<div class="modal-backdrop hidden" id="a11yModal">
+  <div class="glass glow-border modal">
+    <button class="icon-btn modal-close" data-close="a11yModal">✕</button>
+    <h3>Accessibility</h3>
+    <div class="toggle-row"><span>Reduce motion</span><button class="switch" id="swMotion"></button></div>
+    <div class="toggle-row"><span>Larger text</span><button class="switch" id="swText"></button></div>
+    <div class="toggle-row"><span>High-contrast borders</span><button class="switch" id="swContrast"></button></div>
+    <div class="toggle-row"><span>Gesture sensitivity</span></div>
+    <div class="slider-row"><input type="range" id="sensSlider" min="0" max="100" value="50"></div>
+    <p class="empty-note">Lower sensitivity requires a clearer, more deliberate pinch/fist before it registers — useful if objects trigger accidentally.</p>
+    <div class="toggle-row" style="margin-top:16px;"><span>Jarvis AI chat (optional)</span></div>
+    <input type="password" id="aiKeyInput" placeholder="Paste your OpenRouter API key" style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.05); color:var(--ink); font-family:inherit; font-size:14px; margin-top:8px;">
+    <p class="empty-note" style="margin-top:8px;">Paste an OpenRouter API key (get one free at openrouter.ai/keys) to let Jarvis have real, free-flowing conversation — greetings, small talk, questions, anything — instead of just fixed commands. It's saved only in this browser, never uploaded anywhere. Leave blank to keep Jarvis command-only.</p>
+  </div>
+</div>
+
+<!-- ===== Tutorial modal ===== -->
+<div class="modal-backdrop hidden" id="tutorialModal">
+  <div class="glass glow-border modal">
+    <button class="icon-btn modal-close" data-close="tutorialModal">✕</button>
+    <h3>Gesture Guide</h3>
+    <p class="empty-note" style="margin-bottom:10px;">One hand is all you need for most controls. Only resize and zoom require both hands — everything else (grab, rotate, draw, delete, fling) works fine with a single hand in frame.</p>
+    <div class="kbd-row"><span>✋ Open palm</span><span>Hover / release</span></div>
+    <div class="kbd-row"><span>🤏 Pinch (thumb + index)</span><span>Grab &amp; drag an object — snaps to nearby objects/grid. Twist your wrist while holding it to rotate it.</span></div>
+    <div class="kbd-row"><span>✊ Fist</span><span>Rotate the camera view (orbit around the scene)</span></div>
+    <div class="kbd-row"><span>☝️ Point (index only)</span><span>Air-draw in Draw mode</span></div>
+    <div class="kbd-row"><span>☝️👋 Point + fast swipe</span><span>Delete the object you're pointing at</span></div>
+    <div class="kbd-row"><span>✋👋 Open palm + fast swipe</span><span>Fling the selected object flying across the scene, in the direction you swiped</span></div>
+    <div class="kbd-row"><span>🙌 Two hands open, spread apart <b>with an object selected</b></span><span>Resize the selected object</span></div>
+    <div class="kbd-row"><span>🙌 Two hands open, spread apart <b>with nothing selected</b></span><span>Zoom the whole view — spread to zoom in, bring hands together to zoom out</span></div>
+    <h3 style="margin-top:20px;">Finger-count Signs</h3>
+    <p class="empty-note" style="margin-bottom:6px;">These read all 5 fingers (including the thumb), not just the pinch. Hold the sign steady for a moment to trigger it once.</p>
+    <div class="kbd-row"><span>✌️ Peace (index + middle, spread apart)</span><span>Duplicate the selected object</span></div>
+    <div class="kbd-row"><span>👆👆 Two fingers together, pointing</span><span>Teleport the selected object straight to your hand</span></div>
+    <div class="kbd-row"><span>🤟 Three fingers (index + middle + ring)</span><span>Undo</span></div>
+    <div class="kbd-row"><span>🖖 Four fingers, thumb tucked</span><span>Redo</span></div>
+    <div class="kbd-row"><span>👍 Thumbs up (thumb only)</span><span>Lock / unlock the selected object</span></div>
+    <p class="empty-note" style="margin-top:12px;">Gestures are smoothed over several frames and gated by a confidence threshold, so brief, accidental hand shapes won't trigger anything. If gestures feel too twitchy or too sluggish, open Accessibility (♿) and adjust Gesture sensitivity.</p>
+    <h3 style="margin-top:20px;">Voice Commands</h3>
+    <p class="empty-note">Click the 🎤 icon (or press <b>M</b>) and just talk — try "spawn a globe", "make a cube", "give me an atom", "make it purple", "make it bigger", "zoom in", "zoom out", "fling it", "undo", "clear the scene", "switch to sandbox mode", "take a screenshot", "how many objects are there", "what mode am I in", "who are you", or "help". The workspace replies out loud and mutes its own mic while it talks, so it won't hear itself. Voice commands need a secure (https) connection and microphone permission. If you've set up Jarvis AI chat in Accessibility settings (♿), anything that isn't a recognized command — like "hi, how are you" — gets a real conversational reply instead of "I didn't catch that."</p>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+/* ======================================================================
+   0. GLOBAL STATE
+====================================================================== */
+const state = {
+  mode: "creative",
+  theme: "dark",
+  voice: true,
+  reduceMotion: false,
+  sensitivity: 50,          // 0-100, higher = easier to trigger
+  aiKey: (()=>{ try{ return localStorage.getItem("abhinaya_ai_key") || ""; }catch(e){ return ""; } })(),
+  selected: null,
+  objects: [],              // { mesh, type, locked, id }
+  history: [],               // undo stack of {undo(), redo()}
+  historyIndex: -1,
+  drawMode: false,
+  brushColor: "#2be9ff",
+  brushSize: 4,
+  handLandmarker: null,
+  lastVideoTime: -1,
+  gestureBuffer: { left: [], right: [] },
+  signBuffer: { left: [], right: [] },
+  smoothN: 6,
+  grabs: { left:null, right:null },  // one independent grab slot per hand, keyed by handedness so it stays correct even if MediaPipe reorders its detection array
+  twoHand: { active:false, baseDist:0, baseScale:1 },
+  fps: 60,
+  frames: 0,
+  lastFpsT: performance.now(),
+};
+
+let idCounter = 1;
+const NEON = ["#2be9ff", "#a24bff", "#ff4d9e", "#39ffb0", "#ffd23f", "#ff7a3d"];
+
+/* ======================================================================
+   1. TOAST + VOICE
+====================================================================== */
+const toastEl = document.getElementById("toast");
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>toastEl.classList.remove("show"), 1800);
+}
+let lastSpoken = { words: [], t: 0 };
+function rememberSpoken(text){
+  lastSpoken = { words: text.toLowerCase().split(/\W+/).filter(Boolean), t: performance.now() };
+}
+function looksLikeEcho(transcript){
+  if(performance.now() - lastSpoken.t > 4000 || !lastSpoken.words.length) return false;
+  const heard = transcript.toLowerCase().split(/\W+/).filter(Boolean);
+  if(!heard.length) return false;
+  const overlap = heard.filter(w=> lastSpoken.words.includes(w)).length;
+  return (overlap / heard.length) > 0.6;
+}
+function speak(msg){
+  if(!state.voice) return;
+  if(!("speechSynthesis" in window)) return;
+  // Pause the mic while Jarvis talks — otherwise on a phone/laptop without headphones the
+  // mic hears its own voice come out of the speaker, transcribes it as a new "command",
+  // gets no match, replies again, hears that too, and gets stuck repeating itself forever.
+  const wasListening = recognition && !voiceManuallyOff;
+  if(wasListening){ try{ recognition.stop(); }catch(e){} }
+  try{
+    window.speechSynthesis.cancel();
+    rememberSpoken(msg);
+    const u = new SpeechSynthesisUtterance(msg);
+    u.rate = 1.05; u.pitch = 1.0; u.volume = 0.7;
+    if(wasListening){
+      u.onend = ()=>{ setTimeout(()=>{ if(recognition && !voiceManuallyOff){ try{ recognition.start(); }catch(e){} } }, 400); };
+    }
+    window.speechSynthesis.speak(u);
+  }catch(e){
+    if(wasListening){ try{ recognition.start(); }catch(e2){} }
+  }
+}
+function announce(msg, toastMsg){ toast(toastMsg||msg); speak(msg); }
+
+/* ======================================================================
+   2. AMBIENT PARTICLE FIELD (landing + behind workspace)
+====================================================================== */
+(function particleField(){
+  const canvas = document.getElementById("particleField");
+  const ctx = canvas.getContext("2d");
+  let particles = [];
+  function resize(){
+    canvas.width = innerWidth; canvas.height = innerHeight;
+    const count = Math.round((innerWidth*innerHeight)/16000);
+    particles = Array.from({length: count}, ()=>({
+      x: Math.random()*innerWidth, y: Math.random()*innerHeight,
+      r: Math.random()*1.6+0.4,
+      vx: (Math.random()-0.5)*0.15, vy: (Math.random()-0.5)*0.15,
+      c: Math.random()>0.5 ? "255,154,60" : "255,87,34",
+      a: Math.random()*0.5+0.15
+    }));
+  }
+  function tick(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const mult = state.reduceMotion ? 0 : 1;
+    for(const p of particles){
+      p.x += p.vx*mult; p.y += p.vy*mult;
+      if(p.x<0)p.x=innerWidth; if(p.x>innerWidth)p.x=0;
+      if(p.y<0)p.y=innerHeight; if(p.y>innerHeight)p.y=0;
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      ctx.fillStyle = `rgba(${p.c},${p.a})`;
+      ctx.fill();
+    }
+    requestAnimationFrame(tick);
+  }
+  window.addEventListener("resize", resize);
+  resize(); tick();
+})();
+
+/* ======================================================================
+   3. LANDING HERO — rotating holographic core (signature element)
+====================================================================== */
+(function heroCore(){
+  const canvas = document.getElementById("coreCanvas");
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha:true, antialias:true });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  camera.position.set(0,0,7);
+
+  function size(){
+    const s = canvas.clientWidth || 400;
+    renderer.setSize(s, s, false);
+    camera.aspect = 1; camera.updateProjectionMatrix();
+  }
+
+  const group = new THREE.Group();
+  const ico = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(2, 1),
+    new THREE.MeshBasicMaterial({ color:0x2be9ff, wireframe:true, transparent:true, opacity:0.55 })
+  );
+  const core = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(1, 2),
+    new THREE.MeshBasicMaterial({ color:0xa24bff, wireframe:true, transparent:true, opacity:0.9 })
+  );
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.01, 8, 96), new THREE.MeshBasicMaterial({color:0x2be9ff, transparent:true, opacity:0.5}));
+  ring1.rotation.x = Math.PI/2.3;
+  const ring2 = ring1.clone(); ring2.rotation.x = -Math.PI/3; ring2.rotation.y = Math.PI/4;
+  ring2.material = ring1.material.clone(); ring2.material.color.set(0xa24bff);
+  group.add(ico, core, ring1, ring2);
+  scene.add(group);
+
+  let mouseX = 0, mouseY = 0;
+  window.addEventListener("mousemove", (e)=>{
+    mouseX = (e.clientX/innerWidth - 0.5)*2;
+    mouseY = (e.clientY/innerHeight - 0.5)*2;
+  });
+
+  function animate(){
+    requestAnimationFrame(animate);
+    const mult = state.reduceMotion ? 0.15 : 1;
+    group.rotation.y += 0.0035*mult;
+    group.rotation.x += 0.0012*mult;
+    group.rotation.y += mouseX*0.01*mult;
+    group.rotation.x += mouseY*0.01*mult;
+    core.rotation.y -= 0.006*mult;
+    ring1.rotation.z += 0.004*mult;
+    ring2.rotation.z -= 0.003*mult;
+    renderer.render(scene, camera);
+  }
+  window.addEventListener("resize", size);
+  size(); animate();
+})();
+
+/* ======================================================================
+   4. NAVIGATION: landing -> calibration -> workspace
+====================================================================== */
+const landing = document.getElementById("landing");
+const calibration = document.getElementById("calibration");
+const workspace = document.getElementById("workspace");
+
+document.getElementById("enterBtn").addEventListener("click", startCalibration);
+document.getElementById("tutorialBtnLanding").addEventListener("click", ()=>openModal("tutorialModal"));
+document.getElementById("scrollCue").addEventListener("click", ()=>{
+  document.querySelector(".capability-grid").scrollIntoView({ behavior: state.reduceMotion ? "auto" : "smooth", block:"start" });
+});
+
+/* ======================================================================
+   5. CALIBRATION WIZARD (6 steps)
+====================================================================== */
+const CALIB_STEPS = [
+  { title:"Step 1 · Camera access", body:"Abhinaya AI needs your webcam to track your hands. Nothing is recorded or uploaded — all tracking runs locally in this tab.", action:"camera" },
+  { title:"Step 2 · Frame yourself", body:"Sit back so both hands can reach the frame comfortably, roughly at chest height. Good, even lighting helps tracking accuracy." },
+  { title:"Step 3 · Show an open palm", body:"Hold one hand up, fingers spread, palm facing the camera. This is your idle / release gesture.", expect:"open" },
+  { title:"Step 4 · Make a pinch", body:"Touch your thumb and index fingertip together. This grabs and drags holographic objects — twist your wrist while pinching to rotate whatever you're holding.", expect:"pinch" },
+  { title:"Step 5 · Make a fist", body:"Close your hand into a fist and move your wrist. This orbits the camera around the whole scene.", expect:"fist" },
+  { title:"Step 6 · You're calibrated", body:"Sensitivity is set to a balanced default — you can fine-tune it anytime from the accessibility panel. Ready to enter the workspace?" },
+];
+let calibStep = 0;
+const calibStepsEl = document.getElementById("calibSteps");
+const calibTitle = document.getElementById("calibTitle");
+const calibBody = document.getElementById("calibBody");
+const calibVideo = document.getElementById("calibVideo");
+const calibCanvas = document.getElementById("calibCanvas");
+let calibStream = null;
+
+function renderCalibDots(){
+  calibStepsEl.innerHTML = "";
+  CALIB_STEPS.forEach((_,i)=>{
+    const s = document.createElement("span");
+    if(i<calibStep) s.classList.add("done");
+    if(i===calibStep) s.classList.add("active");
+    calibStepsEl.appendChild(s);
+  });
+}
+function renderCalibStep(){
+  renderCalibDots();
+  const step = CALIB_STEPS[calibStep];
+  calibTitle.textContent = step.title;
+  calibBody.textContent = step.body;
+  document.getElementById("calibCheck").classList.add("hidden");
+  document.getElementById("calibBack").disabled = calibStep===0;
+  document.getElementById("calibNext").textContent = calibStep===CALIB_STEPS.length-1 ? "Enter Workspace" : "Continue";
+}
+/* ---------- shared camera acquisition with real error reporting ---------- */
+function explainCameraError(e){
+  if(!("mediaDevices" in navigator) || !navigator.mediaDevices.getUserMedia){
+    if(location.protocol === "file:") return "This browser blocks camera access when a page is opened directly from a file (file://). Serve this folder over http/https instead — e.g. run `python3 -m http.server` in the folder and open http://localhost:8000, or host it on GitHub Pages.";
+    return "This browser doesn't support camera access (navigator.mediaDevices is unavailable). Try the latest Chrome, Edge, or Firefox.";
+  }
+  if(!window.isSecureContext && location.protocol !== "file:") return "Camera access requires HTTPS. Open this page over https:// (or http://localhost) rather than a plain http:// address.";
+  const name = e && e.name;
+  if(name==="NotAllowedError" || name==="PermissionDeniedError") return "Camera permission was denied. Click the camera/lock icon in your address bar, allow access, then retry.";
+  if(name==="NotFoundError" || name==="DevicesNotFoundError") return "No camera was found. Check that a webcam is connected and not disabled in your OS privacy settings.";
+  if(name==="NotReadableError" || name==="TrackStartError") return "Your camera is being used by another app (e.g. Zoom, Teams, another browser tab). Close it and retry.";
+  if(name==="OverconstrainedError") return "Your camera doesn't support the requested resolution. Retrying with defaults may help — try again.";
+  if(name==="SecurityError") return "Camera access was blocked for security reasons on this page — it likely needs to be served over https:// or http://localhost.";
+  return `Camera error: ${name || (e && e.message) || "unknown"}. Try reloading and allowing camera access when prompted.`;
+}
+async function getCameraStream(constraints){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia(constraints || { video:{ width:960, height:720 } });
+    return { stream, error:null };
+  }catch(e){
+    return { stream:null, error: explainCameraError(e) };
+  }
+}
+async function playVideo(el, stream){
+  el.srcObject = stream;
+  try{ await el.play(); }catch(e){ /* some browsers need a user gesture; the click that got us here usually satisfies it */ }
+}
+
+async function startCalibration(){
+  document.body.classList.add("app-active");
+  window.scrollTo(0,0);
+  landing.classList.add("hidden");
+  calibration.classList.remove("hidden");
+  calibStep = 0;
+  renderCalibStep();
+  const { stream, error } = await getCameraStream({ video:{ width:640, height:480 } });
+  if(error){
+    calibBody.textContent = error;
+    return;
+  }
+  calibStream = stream;
+  await playVideo(calibVideo, calibStream);
+  loadHandLandmarker().catch(()=>{}); // warm up the model in the background during calibration
+  startCalibDetectLoop();
+}
+document.getElementById("calibNext").addEventListener("click", async ()=>{
+  if(calibStep===0 && !calibStream){
+    calibBody.textContent = "Requesting camera access…";
+    const { stream, error } = await getCameraStream({ video:{ width:640, height:480 } });
+    if(error){ calibBody.textContent = error; return; }
+    calibStream = stream;
+    await playVideo(calibVideo, calibStream);
+    loadHandLandmarker().catch(()=>{});
+    startCalibDetectLoop();
+    renderCalibStep();
+    return;
+  }
+  if(calibStep < CALIB_STEPS.length-1){ calibStep++; renderCalibStep(); }
+  else { finishCalibration(); }
+});
+document.getElementById("calibBack").addEventListener("click", ()=>{
+  if(calibStep>0){ calibStep--; renderCalibStep(); }
+});
+let calibLoopRunning = false;
+function startCalibDetectLoop(){
+  if(calibLoopRunning) return;
+  calibLoopRunning = true;
+  const checkEl = document.getElementById("calibCheck");
+  function loop(){
+    if(!calibLoopRunning) return;
+    if(state.handLandmarker && calibVideo.readyState>=2){
+      let res;
+      try{ res = state.handLandmarker.detectForVideo(calibVideo, performance.now()); }catch(e){ res=null; }
+      const step = CALIB_STEPS[calibStep];
+      if(res && step && step.expect && res.landmarks && res.landmarks.length){
+        const g = classifyGesture(res.landmarks[0]);
+        checkEl.classList.toggle("hidden", g!==step.expect);
+      } else {
+        checkEl.classList.add("hidden");
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+  loop();
+}
+function stopCalibDetectLoop(){ calibLoopRunning = false; }
+function finishCalibration(){
+  stopCalibDetectLoop();
+  calibration.classList.add("hidden");
+  workspace.classList.remove("hidden");
+  // pass the already-granted stream straight into the workspace video feed
+  initWorkspace(calibStream);
+}
+
+/* ======================================================================
+   6. MODES + TOOLBAR DEFINITIONS
+====================================================================== */
+const MODES = [
+  { id:"creative",   label:"Creative",     accent:"#2be9ff" },
+  { id:"engineering",label:"Engineering",  accent:"#5ad1ff" },
+  { id:"science",    label:"Science Lab",  accent:"#39ffb0" },
+  { id:"solar",      label:"Solar System", accent:"#ffd23f" },
+  { id:"whiteboard", label:"Whiteboard",   accent:"#ff4d9e" },
+  { id:"presentation",label:"Presentation",accent:"#a24bff" },
+  { id:"sandbox",    label:"Sandbox",      accent:"#ff7a3d" },
+];
+const TOOLS = [
+  { id:"cube", ic:"◼", label:"Cube" },
+  { id:"sphere", ic:"●", label:"Sphere" },
+  { id:"orb", ic:"✦", label:"Energy Orb" },
+  { id:"atom", ic:"⚛", label:"Atom" },
+  { id:"gear", ic:"⚙", label:"Gear" },
+  { id:"dna", ic:"🧬", label:"DNA" },
+  { id:"planet", ic:"🪐", label:"Planet" },
+  { id:"screen", ic:"▭", label:"Screen" },
+  { sep:true },
+  { id:"undo", ic:"↶", label:"Undo" },
+  { id:"redo", ic:"↷", label:"Redo" },
+  { id:"clear", ic:"⨯", label:"Clear" },
+  { sep:true },
+  { id:"draw", ic:"✎", label:"Draw" },
+  { id:"screenshot", ic:"📷", label:"Capture" },
+  { id:"save", ic:"💾", label:"Save" },
+  { id:"import", ic:"📂", label:"Import" },
+];
+function buildModeTabs(){
+  const wrap = document.getElementById("modeTabs");
+  wrap.innerHTML = "";
+  MODES.forEach(m=>{
+    const b = document.createElement("button");
+    b.className = "mode-tab" + (m.id===state.mode ? " active":"");
+    b.textContent = m.label;
+    b.addEventListener("click", ()=> setMode(m.id));
+    wrap.appendChild(b);
+  });
+}
+function buildToolbar(){
+  const wrap = document.getElementById("toolbar");
+  wrap.innerHTML = "";
+  TOOLS.forEach(t=>{
+    if(t.sep){ const s=document.createElement("div"); s.className="tool-sep"; wrap.appendChild(s); return; }
+    const b = document.createElement("button");
+    b.className = "tool-btn";
+    b.innerHTML = `<span class="ic">${t.ic}</span><span>${t.label}</span>`;
+    b.addEventListener("click", ()=> handleTool(t.id));
+    b.dataset.tool = t.id;
+    wrap.appendChild(b);
+  });
+}
+function setMode(id){
+  state.mode = id;
+  document.querySelectorAll(".mode-tab").forEach((b,i)=> b.classList.toggle("active", MODES[i].id===id));
+  document.getElementById("modeLabel").textContent = MODES.find(m=>m.id===id).label;
+  applyModePreset(id);
+  announce(`${MODES.find(m=>m.id===id).label} mode`, `Mode: ${MODES.find(m=>m.id===id).label}`);
+}
+
+/* ======================================================================
+   7. THREE.JS SCENE
+====================================================================== */
+let renderer, scene, camera, raycaster, gridHelper, sunLight;
+let drawCtx, drawLayerEl;
+function initThree(){
+  const canvas = document.getElementById("three-canvas");
+  renderer = new THREE.WebGLRenderer({ canvas, alpha:true, antialias:true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.1, 100);
+  camera.position.set(0,0,9);
+  raycaster = new THREE.Raycaster();
+  raycaster.params.Line.threshold = 0.2;
+
+  scene.add(new THREE.AmbientLight(0x8899ff, 0.5));
+  sunLight = new THREE.PointLight(0x2be9ff, 2, 40);
+  sunLight.position.set(4,5,6);
+  scene.add(sunLight);
+  const p2 = new THREE.PointLight(0xa24bff, 1.4, 40);
+  p2.position.set(-5,-3,4);
+  scene.add(p2);
+
+  gridHelper = new THREE.GridHelper(14, 22, 0x2be9ff, 0x122036);
+  gridHelper.rotation.x = Math.PI/2;
+  gridHelper.position.z = -3;
+  gridHelper.material.transparent = true;
+  gridHelper.material.opacity = 0.25;
+  gridHelper.visible = false;
+  scene.add(gridHelper);
+
+  drawLayerEl = document.getElementById("drawLayer");
+  drawCtx = drawLayerEl.getContext("2d");
+
+  function resize(){
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth/innerHeight;
+    camera.updateProjectionMatrix();
+    drawLayerEl.width = innerWidth; drawLayerEl.height = innerHeight;
+  }
+  window.addEventListener("resize", resize);
+  resize();
+}
+
+/* ---------- procedural geometry builders ---------- */
+function gearShape(teeth=12, outerR=1, innerR=0.72, boreR=0.28){
+  const shape = new THREE.Shape();
+  const step = (Math.PI*2)/teeth;
+  for(let i=0;i<teeth;i++){
+    const a0=i*step, a1=a0+step*0.5, a2=a0+step*0.5, a3=a0+step;
+    const pts = [
+      [Math.cos(a0)*innerR, Math.sin(a0)*innerR],
+      [Math.cos(a1)*outerR, Math.sin(a1)*outerR],
+      [Math.cos(a2+0.001)*outerR, Math.sin(a2+0.001)*outerR],
+      [Math.cos(a3)*innerR, Math.sin(a3)*innerR],
+    ];
+    pts.forEach(([x,y],idx)=>{
+      if(i===0 && idx===0) shape.moveTo(x,y); else shape.lineTo(x,y);
+    });
+  }
+  shape.closePath();
+  const hole = new THREE.Path();
+  hole.absarc(0,0,boreR,0,Math.PI*2,true);
+  shape.holes.push(hole);
+  return shape;
+}
+class HelixCurve extends THREE.Curve{
+  constructor(radius=0.55, height=2.6, turns=2.5, phase=0){ super(); this.radius=radius; this.height=height; this.turns=turns; this.phase=phase; }
+  getPoint(t){
+    const a = t*Math.PI*2*this.turns + this.phase;
+    return new THREE.Vector3(Math.cos(a)*this.radius, t*this.height - this.height/2, Math.sin(a)*this.radius);
+  }
+}
+function buildDNA(){
+  const g = new THREE.Group();
+  const matA = new THREE.MeshStandardMaterial({ color:0x2be9ff, emissive:0x0d3a44, roughness:0.3, metalness:0.4 });
+  const matB = new THREE.MeshStandardMaterial({ color:0xa24bff, emissive:0x2a0d44, roughness:0.3, metalness:0.4 });
+  const tubeA = new THREE.Mesh(new THREE.TubeGeometry(new HelixCurve(0.55,2.6,2.5,0), 120, 0.045, 8, false), matA);
+  const tubeB = new THREE.Mesh(new THREE.TubeGeometry(new HelixCurve(0.55,2.6,2.5,Math.PI), 120, 0.045, 8, false), matB);
+  g.add(tubeA, tubeB);
+  const rungMat = new THREE.MeshBasicMaterial({ color:0xeaf6ff, transparent:true, opacity:0.55 });
+  const N = 24;
+  for(let i=0;i<=N;i++){
+    const t = i/N;
+    const a1 = new HelixCurve(0.55,2.6,2.5,0).getPoint(t);
+    const a2 = new HelixCurve(0.55,2.6,2.5,Math.PI).getPoint(t);
+    const mid = a1.clone().lerp(a2,0.5);
+    const dist = a1.distanceTo(a2);
+    const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,dist,6), rungMat);
+    rung.position.copy(mid);
+    rung.lookAt(a2); rung.rotateX(Math.PI/2);
+    g.add(rung);
+  }
+  return g;
+}
+function buildAtom(){
+  const g = new THREE.Group();
+  const nucleus = new THREE.Mesh(new THREE.SphereGeometry(0.34,24,24), new THREE.MeshStandardMaterial({color:0xffd23f, emissive:0x664a00, roughness:0.2}));
+  g.add(nucleus);
+  const ringMat = ()=> new THREE.MeshBasicMaterial({ color:0x2be9ff, transparent:true, opacity:0.5, side:THREE.DoubleSide });
+  const orbits = [];
+  [[0,0,0],[Math.PI/3,0,0],[-Math.PI/3,Math.PI/2,0]].forEach(([rx,ry,rz],i)=>{
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.95,0.012,8,80), ringMat());
+    ring.rotation.set(rx,ry,rz);
+    g.add(ring);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.09,12,12), new THREE.MeshStandardMaterial({color:0xa24bff, emissive:0x330a55}));
+    ring.add(e);
+    orbits.push({ring, e, speed:0.9+i*0.4});
+  });
+  g.userData.animate = (t)=> orbits.forEach(o=>{
+    o.e.position.set(Math.cos(t*o.speed)*0.95, 0, Math.sin(t*o.speed)*0.95);
+  });
+  return g;
+}
+function buildOrb(color){
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.55,32,32), new THREE.MeshStandardMaterial({ color, emissive:color, emissiveIntensity:1.6, roughness:0.15 }));
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.78,24,24), new THREE.MeshBasicMaterial({ color, transparent:true, opacity:0.18 }));
+  g.add(core, shell);
+  const sprites = new THREE.Group();
+  for(let i=0;i<10;i++){
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.035,6,6), new THREE.MeshBasicMaterial({color, transparent:true, opacity:0.8}));
+    const a = (i/10)*Math.PI*2;
+    s.userData.a = a; s.userData.r = 0.95+Math.random()*0.2; s.userData.speed = 0.5+Math.random()*0.5;
+    sprites.add(s);
+  }
+  g.add(sprites);
+  g.userData.animate = (t)=> sprites.children.forEach(s=>{
+    const a = s.userData.a + t*s.userData.speed;
+    s.position.set(Math.cos(a)*s.userData.r, Math.sin(a*1.3)*0.3, Math.sin(a)*s.userData.r);
+  });
+  return g;
+}
+function buildScreen(color){
+  const g = new THREE.Group();
+  const w=1.8,h=1.1;
+  const cv = document.createElement("canvas"); cv.width=512; cv.height=320;
+  const cx = cv.getContext("2d");
+  function drawUI(){
+    cx.clearRect(0,0,cv.width,cv.height);
+    cx.fillStyle = "rgba(6,10,26,0.9)"; cx.fillRect(0,0,cv.width,cv.height);
+    cx.strokeStyle = color; cx.lineWidth=2; cx.strokeRect(6,6,cv.width-12,cv.height-12);
+    cx.fillStyle = color; cx.font="bold 22px Orbitron, sans-serif"; cx.fillText("SYSTEM ONLINE", 24, 40);
+    cx.font="13px Rajdhani, sans-serif"; cx.fillStyle="#8fa3c8";
+    for(let i=0;i<5;i++) cx.fillText("> data stream 0x"+(Math.random()*0xffff|0).toString(16), 24, 80+i*24);
+    cx.strokeStyle = color+"aa";
+    cx.beginPath();
+    for(let x=0;x<cv.width;x+=8){
+      const y = 230 + Math.sin(x*0.05 + performance.now()*0.002)*24;
+      x===0? cx.moveTo(x,y) : cx.lineTo(x,y);
+    }
+    cx.stroke();
+  }
+  drawUI();
+  const tex = new THREE.CanvasTexture(cv);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({map:tex, transparent:true, opacity:0.92, side:THREE.DoubleSide}));
+  const frame = new THREE.Mesh(new THREE.EdgesGeometry(new THREE.PlaneGeometry(w,h)), new THREE.LineBasicMaterial({color}));
+  g.add(mesh, new THREE.LineSegments(frame.geometry, frame.material));
+  g.userData.animate = ()=>{ if(Math.random()<0.05){ drawUI(); tex.needsUpdate = true; } };
+  return g;
+}
+
+function makeMaterial(type, color){
+  if(type==="cube" || type==="gear")
+    return new THREE.MeshPhysicalMaterial({ color, transparent:true, opacity:0.35, roughness:0.1, metalness:0.1, transmission:0.4, wireframe:false, emissive:color, emissiveIntensity:0.25 });
+  return new THREE.MeshStandardMaterial({ color, transparent:true, opacity:0.5, roughness:0.2, emissive:color, emissiveIntensity:0.3 });
+}
+function wireOverlay(geo, color){
+  const wire = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color, transparent:true, opacity:0.85 }));
+  return wire;
+}
+
+function createObject(type, opts={}){
+  const color = opts.color || NEON[state.objects.length % NEON.length];
+  let mesh;
+  switch(type){
+    case "cube": {
+      const geo = new THREE.BoxGeometry(1,1,1);
+      mesh = new THREE.Mesh(geo, makeMaterial(type,color));
+      mesh.add(wireOverlay(geo,color));
+      break;
+    }
+    case "sphere": {
+      const geo = new THREE.SphereGeometry(0.7,28,28);
+      mesh = new THREE.Mesh(geo, makeMaterial(type,color));
+      mesh.add(wireOverlay(geo,color));
+      break;
+    }
+    case "gear": {
+      const geo = new THREE.ExtrudeGeometry(gearShape(12,1,0.72,0.28), { depth:0.28, bevelEnabled:true, bevelThickness:0.02, bevelSize:0.02, curveSegments:16 });
+      geo.center();
+      mesh = new THREE.Mesh(geo, makeMaterial(type,color));
+      mesh.add(wireOverlay(geo,color));
+      break;
+    }
+    case "planet": {
+      const geo = new THREE.SphereGeometry(0.75,32,32);
+      mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness:0.6, emissive:color, emissiveIntensity:0.15 }));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.0,1.3,48), new THREE.MeshBasicMaterial({color, transparent:true, opacity:0.4, side:THREE.DoubleSide}));
+      ring.rotation.x = Math.PI/2.3;
+      mesh.add(ring);
+      break;
+    }
+    case "atom": mesh = buildAtom(); break;
+    case "orb": mesh = buildOrb(color); break;
+    case "dna": mesh = buildDNA(); break;
+    case "screen": mesh = buildScreen(color); break;
+    default: {
+      const geo = new THREE.SphereGeometry(0.6,20,20);
+      mesh = new THREE.Mesh(geo, makeMaterial(type,color));
+    }
+  }
+  mesh.position.set(opts.x ?? (Math.random()-0.5)*3, opts.y ?? (Math.random()-0.5)*2, opts.z ?? 0);
+  if(opts.scale) mesh.scale.setScalar(opts.scale);
+  mesh.userData.obj = { id: idCounter++, type, color, locked:false, velocity:new THREE.Vector3(), baseScale: opts.scale||1 };
+  scene.add(mesh);
+  const rec = mesh.userData.obj;
+  rec.mesh = mesh;
+  state.objects.push(rec);
+  updateCounts();
+  return rec;
+}
+function removeObject(rec, {silent}={}){
+  scene.remove(rec.mesh);
+  state.objects = state.objects.filter(o=>o!==rec);
+  if(state.selected===rec) selectObject(null);
+  updateCounts();
+}
+function updateCounts(){
+  document.getElementById("objCount").textContent = state.objects.length + " objects";
+  document.getElementById("histCount").textContent = state.objects.length;
+}
+
+/* ---------- undo/redo ---------- */
+function pushHistory(entry){
+  state.history = state.history.slice(0, state.historyIndex+1);
+  state.history.push(entry);
+  state.historyIndex++;
+}
+function undo(){
+  if(state.historyIndex<0) return toast("Nothing to undo");
+  state.history[state.historyIndex].undo();
+  state.historyIndex--;
+  toast("Undid last action");
+}
+function redo(){
+  if(state.historyIndex>=state.history.length-1) return toast("Nothing to redo");
+  state.historyIndex++;
+  state.history[state.historyIndex].redo();
+  toast("Redone");
+}
+
+function spawnWithHistory(type, opts){
+  const rec = createObject(type, opts);
+  pushHistory({
+    undo: ()=> removeObject(rec),
+    redo: ()=> { scene.add(rec.mesh); state.objects.push(rec); updateCounts(); }
+  });
+  announce(`${type} spawned`, `Spawned ${type}`);
+  selectObject(rec);
+  return rec;
+}
+function deleteWithHistory(rec){
+  const parentIdx = state.objects.indexOf(rec);
+  removeObject(rec);
+  pushHistory({
+    undo: ()=> { scene.add(rec.mesh); state.objects.splice(parentIdx,0,rec); updateCounts(); },
+    redo: ()=> removeObject(rec)
+  });
+  announce("Object deleted", "Deleted");
+}
+
+/* ---------- selection + inspector ---------- */
+function selectObject(rec){
+  state.objects.forEach(o=> o.mesh.traverse(c=>{ if(c.material && c.material.emissiveIntensity!==undefined) c.userData._baseEmissive = c.userData._baseEmissive ?? c.material.emissiveIntensity; }));
+  state.selected = rec;
+  const empty = document.getElementById("inspectorEmpty");
+  const body = document.getElementById("inspectorBody");
+  if(!rec){ empty.classList.remove("hidden"); body.classList.add("hidden"); return; }
+  empty.classList.add("hidden"); body.classList.remove("hidden");
+  document.getElementById("opacSlider").value = Math.round((getOpacity(rec))*100);
+  document.getElementById("opacVal").textContent = Math.round(getOpacity(rec)*100)+"%";
+  buildColorRow(rec);
+  document.getElementById("lockBtn").textContent = rec.locked ? "🔓 Unlock" : "🔒 Lock";
+}
+function getOpacity(rec){
+  let op = 0.5;
+  rec.mesh.traverse(c=>{ if(c.material && c.material.opacity!==undefined && !(c instanceof THREE.LineSegments)) op = c.material.opacity; });
+  return op;
+}
+function setOpacity(rec, v){
+  rec.mesh.traverse(c=>{ if(c.material && c.material.opacity!==undefined && !(c instanceof THREE.LineSegments)) c.material.opacity = v; });
+}
+function buildColorRow(rec){
+  const row = document.getElementById("colorRow");
+  row.innerHTML = "";
+  NEON.forEach(c=>{
+    const sw = document.createElement("button");
+    sw.className = "swatch" + (rec.color===c ? " sel":"");
+    sw.style.background = c;
+    sw.addEventListener("click", ()=>{
+      const prevColor = rec.color;
+      applyColor(rec, c);
+      pushHistory({ undo:()=>applyColor(rec, prevColor), redo:()=>applyColor(rec,c) });
+    });
+    row.appendChild(sw);
+  });
+}
+function applyColor(rec, c){
+  rec.color = c;
+  rec.mesh.traverse(ch=>{
+    if(ch.material && ch.material.color){ ch.material.color.set(c); }
+    if(ch.material && ch.material.emissive){ ch.material.emissive.set(c); }
+  });
+  buildColorRow(rec);
+}
+document.getElementById("opacSlider").addEventListener("input", (e)=>{
+  if(!state.selected) return;
+  const v = e.target.value/100;
+  setOpacity(state.selected, v);
+  document.getElementById("opacVal").textContent = e.target.value+"%";
+});
+document.getElementById("dupBtn").addEventListener("click", ()=> duplicateSelected());
+document.getElementById("lockBtn").addEventListener("click", ()=>{
+  if(!state.selected) return;
+  state.selected.locked = !state.selected.locked;
+  document.getElementById("lockBtn").textContent = state.selected.locked ? "🔓 Unlock" : "🔒 Lock";
+  toast(state.selected.locked ? "Object locked" : "Object unlocked");
+});
+document.getElementById("delBtn").addEventListener("click", ()=>{
+  if(state.selected) deleteWithHistory(state.selected);
+});
+function duplicateSelected(){
+  const rec = state.selected;
+  if(!rec) return;
+  const clone = createObject(rec.type, { x: rec.mesh.position.x+0.5, y: rec.mesh.position.y+0.3, z: rec.mesh.position.z, color: rec.color, scale: rec.mesh.scale.x });
+  pushHistory({ undo:()=>removeObject(clone), redo:()=>{scene.add(clone.mesh); state.objects.push(clone); updateCounts();} });
+  announce("Object duplicated", "Duplicated");
+  selectObject(clone);
+}
+
+/* ======================================================================
+   8. MODE PRESETS
+====================================================================== */
+function clearScene({silent}={}){
+  [...state.objects].forEach(rec=> removeObject(rec));
+  drawCtx && drawCtx.clearRect(0,0,drawLayerEl.width, drawLayerEl.height);
+  if(!silent) announce("Scene cleared","Cleared");
+}
+function applyModePreset(id){
+  gridHelper.visible = (id==="engineering");
+  document.body.classList.toggle("draw-emphasis", id==="whiteboard");
+  state.drawMode = (id==="whiteboard") ? true : state.drawMode;
+  if(id==="solar" && !state._solarBuilt){
+    clearScene({silent:true});
+    buildSolarSystem();
+    state._solarBuilt = true;
+  }
+  if(id==="presentation" && state.objects.length===0){
+    spawnWithHistory("screen", { x:0, y:0, z:0, scale:1.4 });
+  }
+}
+function buildSolarSystem(){
+  const sun = createObject("orb", { x:0,y:0,z:0, color:"#ffd23f", scale:1.6 });
+  sun.mesh.userData.isSun = true;
+  const planetDefs = [
+    {name:"Mercury", d:1.6, s:0.18, c:"#b5b5b5", speed:1.6},
+    {name:"Venus", d:2.1, s:0.28, c:"#e0b070", speed:1.2},
+    {name:"Earth", d:2.7, s:0.3, c:"#2be9ff", speed:1.0},
+    {name:"Mars", d:3.3, s:0.24, c:"#ff5d3d", speed:0.8},
+    {name:"Jupiter", d:4.3, s:0.55, c:"#e0a86a", speed:0.5},
+    {name:"Saturn", d:5.3, s:0.48, c:"#e8d9a0", speed:0.4},
+  ];
+  planetDefs.forEach(pd=>{
+    const rec = createObject("planet", { x:pd.d, y:0, z:0, color:pd.c, scale:pd.s });
+    rec.mesh.userData.orbit = { r: pd.d, speed: pd.speed*0.15, angle: Math.random()*Math.PI*2 };
+  });
+}
+
+/* ======================================================================
+   9. HAND TRACKING (MediaPipe tasks-vision)
+====================================================================== */
+const videoEl = document.getElementById("video");
+const skeletonCanvas = document.getElementById("skeleton");
+const skelCtx = skeletonCanvas.getContext("2d");
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]];
+
+let handLandmarkerLoading = null;
+async function loadHandLandmarker(){
+  if(state.handLandmarker) return;
+  if(handLandmarkerLoading) return handLandmarkerLoading;
+  handLandmarkerLoading = (async ()=>{
+    const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    state.handLandmarker = await HandLandmarker.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+        delegate: "GPU"
+      },
+      runningMode: "VIDEO",
+      numHands: 2,
+    });
+  })();
+  return handLandmarkerLoading;
+}
+
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y, (a.z-b.z)||0); }
+function classifyGesture(lm){
+  // lm: 21 normalized landmarks
+  const wrist = lm[0], mcp9 = lm[9];
+  const handScale = dist(wrist, mcp9) || 0.001;
+  const pinchDist = dist(lm[4], lm[8]) / handScale;
+  const tips = [8,12,16,20], mcps=[5,9,13,17];
+  let extendedCount = 0;
+  tips.forEach((t,i)=>{ if(dist(lm[t], wrist)/handScale > dist(lm[mcps[i]], wrist)/handScale * 1.35) extendedCount++; });
+  const indexExt = dist(lm[8],wrist)/handScale > dist(lm[5],wrist)/handScale*1.35;
+  const othersCurled = [12,16,20].every((t,i)=> dist(lm[t],wrist)/handScale < dist(lm[9+i*4],wrist)/handScale*1.15);
+
+  const sensAdj = (state.sensitivity-50)/100; // -0.5..0.5
+  const pinchThresh = 0.42 - sensAdj*0.22;
+  const fistThresh = 0.65 + sensAdj*0.2;
+
+  if(pinchDist < pinchThresh) return "pinch";
+  if(indexExt && othersCurled) return "point";
+  if(extendedCount<=1 && pinchDist>pinchThresh) {
+    // check overall curl -> fist
+    const spread = tips.reduce((s,t)=> s+dist(lm[t],wrist)/handScale, 0)/4;
+    if(spread < fistThresh) return "fist";
+  }
+  if(extendedCount>=3) return "open";
+  return "neutral";
+}
+// Individual finger states (all 5 fingers, thumb included) — used for the hand-sign
+// gestures below. classifyGesture() above only needed 4 fingers + a pinch distance;
+// these signs are a separate layer on top of it.
+function fingerStates(lm){
+  const wrist = lm[0], mcp9 = lm[9];
+  const handScale = dist(wrist, mcp9) || 0.001;
+  const ext = (tip, mcp) => dist(lm[tip], wrist)/handScale > dist(lm[mcp], wrist)/handScale*1.35;
+  return {
+    thumb: dist(lm[4], lm[17])/handScale > 0.95, // thumb splays sideways, so compare to the pinky-MCP side instead of the wrist
+    index: ext(8,5),
+    middle: ext(12,9),
+    ring: ext(16,13),
+    pinky: ext(20,17),
+  };
+}
+function classifySign(fs, lm){
+  if(fs.index && fs.middle && !fs.ring && !fs.pinky){
+    // both peace (duplicate) and the new teleport gesture extend index+middle only —
+    // tell them apart by how far apart the two fingertips are held.
+    const handScale = dist(lm[0], lm[9]) || 0.001;
+    const tipGap = dist(lm[8], lm[12]) / handScale;
+    return tipGap < 0.32 ? "twopoint" : "peace"; // together & pointing = twopoint, spread into a V = peace
+  }
+  if(fs.index && fs.middle && fs.ring && !fs.pinky) return "three";               // 🤟-ish 3 fingers
+  if(fs.index && fs.middle && fs.ring && fs.pinky && !fs.thumb) return "four";    // 4 fingers, thumb tucked
+  if(fs.thumb && !fs.index && !fs.middle && !fs.ring && !fs.pinky) return "thumbsup"; // 👍 thumb only
+  return null;
+}
+function smoothGesture(hand, raw){
+  const buf = state.gestureBuffer[hand];
+  buf.push(raw);
+  if(buf.length>state.smoothN) buf.shift();
+  const counts = {};
+  buf.forEach(g=> counts[g]=(counts[g]||0)+1);
+  let best="neutral", bestN=0;
+  Object.entries(counts).forEach(([g,n])=>{ if(n>bestN){best=g; bestN=n;} });
+  return { gesture:best, confidence: bestN/buf.length };
+}
+
+function drawSkeleton(handsLm, handednesses){
+  skelCtx.clearRect(0,0,skeletonCanvas.width, skeletonCanvas.height);
+  handsLm.forEach((lm, idx)=>{
+    const label = handednesses[idx]?.[0]?.categoryName || "Right";
+    const color = label==="Left" ? "#ffb347" : "#ff5722";
+    skelCtx.strokeStyle = color; skelCtx.lineWidth = 2; skelCtx.shadowColor = color; skelCtx.shadowBlur = 8;
+    BONES.forEach(([a,b])=>{
+      skelCtx.beginPath();
+      skelCtx.moveTo((1-lm[a].x)*skeletonCanvas.width, lm[a].y*skeletonCanvas.height);
+      skelCtx.lineTo((1-lm[b].x)*skeletonCanvas.width, lm[b].y*skeletonCanvas.height);
+      skelCtx.stroke();
+    });
+    lm.forEach((p,i)=>{
+      skelCtx.beginPath();
+      skelCtx.fillStyle = i===4||i===8 ? "#fff" : color;
+      skelCtx.arc((1-p.x)*skeletonCanvas.width, p.y*skeletonCanvas.height, i===0?5:3, 0, Math.PI*2);
+      skelCtx.fill();
+    });
+    skelCtx.shadowBlur = 0;
+  });
+}
+
+/* ---------- map a normalized point to NDC & world ---------- */
+function toNDC(nx, ny){ return { x: (1-nx)*2-1, y: -(ny*2-1) }; }
+function worldAt(ndc, depthNDC){
+  const v = new THREE.Vector3(ndc.x, ndc.y, depthNDC);
+  v.unproject(camera);
+  return v;
+}
+function projectDepthNDC(worldPos){
+  const v = worldPos.clone().project(camera);
+  return v.z;
+}
+
+/* ---------- interaction per-frame ---------- */
+let orbit = { theta:0, phi:0 };
+let camDist = 9; // camera distance from origin — controlled by the zoom gesture
+const zoomState = { active:false, baseDist:0, baseRadius:9 };
+function updateInteraction(handsLm, handednesses, gestures){
+  // two-hand gesture: resize the selected object, OR (if nothing is selected) zoom the whole view
+  if(handsLm.length===2){
+    const c0 = toNDC(handsLm[0][9].x, handsLm[0][9].y);
+    const c1 = toNDC(handsLm[1][9].x, handsLm[1][9].y);
+    const d = Math.hypot(c0.x-c1.x, c0.y-c1.y);
+    const bothOpen = gestures[0].gesture==="open" && gestures[1].gesture==="open";
+    if(bothOpen && state.selected && !state.selected.locked){
+      zoomState.active = false;
+      if(!state.twoHand.active){ state.twoHand = { active:true, baseDist:d, baseScale:state.selected.mesh.scale.x }; }
+      else {
+        const scale = Math.max(0.25, Math.min(4, state.twoHand.baseScale * (d/state.twoHand.baseDist)));
+        state.selected.mesh.scale.setScalar(scale);
+      }
+      state._hudGesture = "Resize object";
+    } else if(bothOpen){
+      // zoom in/out: spread both open hands apart to zoom in, bring them together to zoom out
+      state.twoHand.active = false;
+      if(!zoomState.active){ zoomState.active = true; zoomState.baseDist = d; zoomState.baseRadius = camDist; }
+      else {
+        camDist = Math.max(4, Math.min(22, zoomState.baseRadius * (zoomState.baseDist/Math.max(d,0.001))));
+      }
+      state._hudGesture = camDist < zoomState.baseRadius ? "Zoom in" : "Zoom out";
+    } else { state.twoHand.active = false; zoomState.active = false; }
+  } else { state.twoHand.active = false; zoomState.active = false; }
+
+  handsLm.forEach((lm, idx)=>{
+    const g = gestures[idx].gesture;
+    const conf = gestures[idx].confidence;
+    const pinchPt = lm[8];
+    const ndc = toNDC((lm[4].x+lm[8].x)/2, (lm[4].y+lm[8].y)/2);
+    // Key per-hand state by handedness (left/right), not array position — MediaPipe can
+    // reorder which index a given physical hand lands on between frames, which was
+    // orphaning the second hand's grab/rotate/orbit state and making it feel "useless".
+    const handKey = handednesses[idx]?.[0]?.categoryName==="Left" ? "left" : "right";
+    const otherKey = handKey==="left" ? "right" : "left";
+
+    if(g==="pinch" && conf>0.55){
+      if(!state.grabs[handKey]){
+        // try to pick object under pinch — skip anything the other hand is already holding
+        raycaster.setFromCamera(ndc, camera);
+        const otherGrabbed = state.grabs[otherKey]?.object;
+        const meshes = state.objects.filter(o=>!o.locked && o!==otherGrabbed).map(o=>o.mesh);
+        const hits = raycaster.intersectObjects(meshes, true);
+        if(hits.length){
+          let obj = hits[0].object;
+          while(obj.parent && !state.objects.find(o=>o.mesh===obj)) obj = obj.parent;
+          const rec = state.objects.find(o=>o.mesh===obj);
+          if(rec){
+            state.grabs[handKey] = { object:rec, depth: projectDepthNDC(rec.mesh.position), lastAngle:undefined, lastT: performance.now() };
+            selectObject(rec);
+            spawnRipple(rec.mesh.position);
+          }
+        }
+      } else {
+        const grab = state.grabs[handKey];
+        const wp = worldAt(ndc, grab.depth);
+        const rec = grab.object;
+        // magnetic snapping — grid lock in Engineering mode, alignment-to-neighbors elsewhere
+        if(state.mode==="engineering"){
+          const gridSize = 0.5;
+          const snapX = Math.round(wp.x/gridSize)*gridSize;
+          const snapY = Math.round(wp.y/gridSize)*gridSize;
+          if(Math.abs(wp.x-snapX)<0.12) wp.x = snapX;
+          if(Math.abs(wp.y-snapY)<0.12) wp.y = snapY;
+        } else {
+          state.objects.forEach(other=>{
+            if(other===rec) return;
+            if(Math.abs(other.mesh.position.y-wp.y)<0.1 && Math.abs(other.mesh.position.x-wp.x)<1.6) wp.y = other.mesh.position.y;
+            if(Math.abs(other.mesh.position.x-wp.x)<0.1 && Math.abs(other.mesh.position.y-wp.y)<1.6) wp.x = other.mesh.position.x;
+          });
+        }
+        // the object always snaps exactly onto the hand's current position, frame by frame —
+        // no smoothing/lag — so it feels physically stuck to your fingers while held.
+        const now = performance.now();
+        const dt = Math.max(0.001, Math.min(0.1, (now - (grab.lastT||now)) / 1000));
+        const rawVel = wp.clone().sub(rec.mesh.position).divideScalar(dt);
+        rec.mesh.position.copy(wp);
+        // a fast swipe while holding builds real momentum: release mid-swing and it flies
+        // off in that direction. Boosted for a dramatic throw, capped so a lag spike can't
+        // launch it off into infinity.
+        const MAX_THROW_SPEED = 14;
+        rec.velocity = rawVel.multiplyScalar(1.4).clampLength(0, MAX_THROW_SPEED);
+        grab.lastT = now;
+
+        // twist-to-rotate: while holding an object, rotating your wrist spins it live —
+        // no separate gesture needed, it just rides along with the grab. Uses a slightly
+        // relaxed confidence floor (still gated at g==="pinch") so a fast twist mid-grab
+        // doesn't get dropped by landmark noise before it registers as rotation.
+        const angle = Math.atan2(lm[9].y-lm[0].y, lm[9].x-lm[0].x);
+        if(grab.lastAngle!==undefined){
+          const dA = angle - grab.lastAngle;
+          rec.mesh.rotation.y += dA*2.2;
+        }
+        grab.lastAngle = angle;
+      }
+    } else if(state.grabs[handKey]){
+      if(state.grabs[handKey].object) state.grabs[handKey].object.velocity = state.grabs[handKey].object.velocity || new THREE.Vector3();
+      state.grabs[handKey] = null;
+    }
+
+    if(g==="fist" && conf>0.55){
+      // fist always orbits the camera/view around the scene — tracked per-hand so
+      // switching which hand is fisted doesn't cause a jump.
+      state._prevFist = state._prevFist || {left:null, right:null};
+      const prev = state._prevFist[handKey];
+      const dx = (lm[0].x - (prev?.x ?? lm[0].x));
+      const dy = (lm[0].y - (prev?.y ?? lm[0].y));
+      orbit.theta -= dx*2.4;
+      orbit.phi = Math.max(-0.6, Math.min(0.6, orbit.phi - dy*2.0));
+      state._prevFist[handKey] = { x: lm[0].x, y: lm[0].y };
+    } else {
+      if(state._prevFist) state._prevFist[handKey] = null;
+    }
+
+    if(g==="point" && conf>0.5){
+      if(state.drawMode){
+        drawAt(handKey, lm[8]);
+      } else {
+        liftDrawPen(handKey);
+        const now = performance.now();
+        state._swipeTrack = state._swipeTrack || {};
+        const prev = state._swipeTrack[handKey];
+        const wristX = lm[0].x;
+        if(prev){
+          const dtMs = now - prev.t;
+          const speed = dtMs>0 ? Math.abs(wristX - prev.x)/dtMs*1000 : 0;
+          if(speed > 1.8 && (now - (state._lastSwipeDelete||0)) > 700){
+            const ndcTip = toNDC(lm[8].x, lm[8].y);
+            raycaster.setFromCamera(ndcTip, camera);
+            const meshes = state.objects.filter(o=>!o.locked).map(o=>o.mesh);
+            const hits = raycaster.intersectObjects(meshes, true);
+            if(hits.length){
+              let obj = hits[0].object;
+              while(obj.parent && !state.objects.find(o=>o.mesh===obj)) obj = obj.parent;
+              const rec = state.objects.find(o=>o.mesh===obj);
+              if(rec){ deleteWithHistory(rec); state._lastSwipeDelete = now; }
+            }
+          }
+        }
+        state._swipeTrack[handKey] = { x: wristX, t: now };
+      }
+      state._pointHold = (state._pointHold||0)+1;
+    } else {
+      state._pointHold = 0;
+      liftDrawPen(handKey);
+      if(state._swipeTrack) state._swipeTrack[handKey] = undefined;
+    }
+
+    // swipe-to-fling: a fast open-palm (or just plain fast) swipe sends the selected
+    // object flying in that direction. Broadened beyond a strict "open" pose, and eased
+    // by the gesture sensitivity setting, since a fast swipe rarely reads as a perfectly
+    // flat palm from the camera.
+    if((g==="open" || g==="neutral") && !state.twoHand.active && !zoomState.active && !state.grabs[handKey]){
+      const now = performance.now();
+      state._flingTrack = state._flingTrack || {};
+      const prevF = state._flingTrack[handKey];
+      const wx = lm[0].x, wy = lm[0].y;
+      if(prevF){
+        const dtMs = now - prevF.t;
+        if(dtMs>0){
+          const vx = (wx - prevF.x)/dtMs*1000;
+          const vy = (wy - prevF.y)/dtMs*1000;
+          const speed = Math.hypot(vx,vy);
+          const sensAdj = (state.sensitivity-50)/100; // -0.5..0.5
+          const flingThresh = Math.max(0.9, 1.6 - sensAdj*1.0);
+          const otherGrabbed = state.grabs[otherKey]?.object;
+          const target = state.selected && state.selected!==otherGrabbed ? state.selected : null;
+          if(speed > flingThresh && (now - (state._lastFling||0)) > 450 && target && !target.locked){
+            target.velocity = target.velocity || new THREE.Vector3();
+            // screen/world X and Y are mirrored relative to the raw camera feed, so flip both axes
+            target.velocity.set(-vx*5.2, -vy*3.8, 0);
+            spawnRipple(target.mesh.position);
+            announce("Sent flying", "Flung!");
+            state._lastFling = now;
+          }
+        }
+      }
+      state._flingTrack[handKey] = { x: wx, y: wy, t: now };
+    } else if(state._flingTrack){
+      state._flingTrack[handKey] = undefined;
+    }
+  });
+
+  camera.position.x = Math.sin(orbit.theta)*camDist*Math.cos(orbit.phi);
+  camera.position.z = Math.cos(orbit.theta)*camDist*Math.cos(orbit.phi);
+  camera.position.y = Math.sin(orbit.phi)*camDist;
+  camera.lookAt(0,0,0);
+}
+
+/* ---------- air drawing ---------- */
+// Tracked per-hand (by slot index) so two hands drawing at once never cross-connect,
+// and each stroke properly lifts the "pen" when that hand stops pointing.
+let lastDrawPts = {};
+function drawAt(handId, pt){
+  const x = (1-pt.x)*innerWidth, y = pt.y*innerHeight;
+  const prev = lastDrawPts[handId];
+  if(prev){
+    drawCtx.strokeStyle = state.brushColor;
+    drawCtx.lineWidth = state.brushSize;
+    drawCtx.shadowColor = state.brushColor;
+    drawCtx.shadowBlur = 10;
+    drawCtx.lineCap = "round";
+    drawCtx.beginPath();
+    drawCtx.moveTo(prev.x, prev.y);
+    drawCtx.lineTo(x,y);
+    drawCtx.stroke();
+  }
+  lastDrawPts[handId] = { x, y };
+}
+function liftDrawPen(handId){ lastDrawPts[handId] = null; }
+
+/* ---------- ripple / grab-ring fx ---------- */
+function spawnRipple(pos){
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.05,0.09,32), new THREE.MeshBasicMaterial({color:0x2be9ff, transparent:true, opacity:0.9, side:THREE.DoubleSide}));
+  ring.position.copy(pos);
+  ring.lookAt(camera.position);
+  scene.add(ring);
+  const start = performance.now();
+  function anim(){
+    const t = (performance.now()-start)/600;
+    if(t>1){ scene.remove(ring); return; }
+    ring.scale.setScalar(1+t*4);
+    ring.material.opacity = 0.9*(1-t);
+    requestAnimationFrame(anim);
+  }
+  anim();
+}
+
+/* ======================================================================
+   10. MAIN LOOP
+====================================================================== */
+let clock = new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  state.objects.forEach(rec=>{
+    if(rec.mesh.userData.animate) rec.mesh.userData.animate(t);
+    if(rec.mesh.userData.orbit){
+      const o = rec.mesh.userData.orbit;
+      o.angle += o.speed*dt;
+      rec.mesh.position.x = Math.cos(o.angle)*o.r;
+      rec.mesh.position.z = Math.sin(o.angle)*o.r;
+    }
+    // inertia / throw physics for objects not currently grabbed
+    const isGrabbed = state.grabs.left?.object===rec || state.grabs.right?.object===rec;
+    if(!isGrabbed && rec.velocity && rec.velocity.lengthSq()>0.0001){
+      rec.mesh.position.addScaledVector(rec.velocity, dt);
+      rec.velocity.multiplyScalar(0.94);
+      if(state.mode==="sandbox"){
+        ["x","y"].forEach(ax=>{
+          if(Math.abs(rec.mesh.position[ax])>5){ rec.mesh.position[ax] = Math.sign(rec.mesh.position[ax])*5; rec.velocity[ax]*=-0.6; }
+        });
+      }
+    }
+    if(!isGrabbed) rec.mesh.rotation.y += dt*0.05*(rec.mesh.userData.isSun?0:1);
+  });
+
+  renderer.render(scene, camera);
+
+  // fps
+  state.frames++;
+  const now = performance.now();
+  if(now - state.lastFpsT > 500){
+    state.fps = Math.round(state.frames*1000/(now-state.lastFpsT));
+    state.frames = 0; state.lastFpsT = now;
+    document.getElementById("fpsVal").textContent = state.fps + " FPS";
+  }
+}
+
+/* ---------- MediaPipe detection loop ---------- */
+async function detectLoop(){
+  if(state.handLandmarker && videoEl.readyState>=2){
+    const now = performance.now();
+    if(videoEl.currentTime !== state.lastVideoTime){
+      state.lastVideoTime = videoEl.currentTime;
+      const result = state.handLandmarker.detectForVideo(videoEl, now);
+      if(result.landmarks && result.landmarks.length){
+        drawSkeleton(result.landmarks, result.handednesses);
+        const gestures = result.landmarks.map((lm,i)=>{
+          const handLabel = result.handednesses[i]?.[0]?.categoryName==="Left" ? "left":"right";
+          const raw = classifyGesture(lm);
+          return smoothGesture(handLabel, raw);
+        });
+        const signs = result.landmarks.map((lm,i)=>{
+          const handLabel = result.handednesses[i]?.[0]?.categoryName==="Left" ? "left":"right";
+          const buf = state.signBuffer[handLabel];
+          const raw = classifySign(fingerStates(lm), lm);
+          buf.push(raw);
+          if(buf.length>state.smoothN) buf.shift();
+          const counts = {};
+          buf.forEach(s=> counts[s]=(counts[s]||0)+1);
+          let best=null, bestN=0;
+          Object.entries(counts).forEach(([s,n])=>{ if(s && n>bestN){best=s; bestN=n;} });
+          return { sign:best, confidence: bestN/buf.length, hand: handLabel };
+        });
+        updateInteraction(result.landmarks, result.handednesses, gestures);
+        dispatchSigns(signs, result.landmarks, result.handednesses);
+        updateHUD(result.handednesses, gestures, signs);
+      } else {
+        skelCtx.clearRect(0,0,skeletonCanvas.width, skeletonCanvas.height);
+        updateHUD([], []);
+      }
+    }
+  }
+  requestAnimationFrame(detectLoop);
+}
+// One-shot hand-sign actions — a specific finger-count sign held steadily fires
+// once, then needs to release and reform (or wait out a cooldown) before firing again.
+const SIGN_COOLDOWN_MS = 900;
+function dispatchSigns(signs, landmarks, handednesses){
+  signs.forEach((s, idx)=>{
+    if(s.sign && s.confidence>0.7){
+      const now = performance.now();
+      const handKey = s.hand; // stable left/right key, not array position
+      state._signCooldown = state._signCooldown || {};
+      if((now - (state._signCooldown[handKey]||0)) < SIGN_COOLDOWN_MS) return;
+      state._signCooldown[handKey] = now;
+      switch(s.sign){
+        case "peace":
+          if(state.selected){ duplicateSelected(); } else toast("✌️ Peace sign — select an object first to duplicate it");
+          break;
+        case "twopoint": {
+          // 👆👆 two fingers held together, pointing — teleports the selected object
+          // straight to your hand, ready to grab. Only fires for a hand that isn't
+          // already mid-grab, so it doesn't yank an object someone else is holding.
+          if(!state.selected){ toast("👆👆 Select an object first to teleport it to your hand"); break; }
+          if(state.selected.locked){ toast("🔒 That object is locked"); break; }
+          if(state.grabs.left?.object===state.selected || state.grabs.right?.object===state.selected) break;
+          const lm = landmarks[idx];
+          const ndc = toNDC(lm[8].x, lm[8].y);
+          const depth = projectDepthNDC(state.selected.mesh.position);
+          const wp = worldAt(ndc, depth);
+          state.selected.mesh.position.copy(wp);
+          state.selected.velocity = new THREE.Vector3();
+          spawnRipple(wp);
+          announce("Teleported to your hand", "👆👆 Teleported!");
+          break;
+        }
+        case "three":
+          undo(); toast("🤟 Undo");
+          break;
+        case "four":
+          redo(); toast("🖖 Redo");
+          break;
+        case "thumbsup":
+          if(state.selected){
+            state.selected.locked = !state.selected.locked;
+            document.getElementById("lockBtn").textContent = state.selected.locked?"🔓 Unlock":"🔒 Lock";
+            toast(state.selected.locked ? "👍 Locked" : "👍 Unlocked");
+          } else toast("👍 Select an object first to lock it");
+          break;
+      }
+    }
+  });
+}
+function updateHUD(handednesses, gestures, signs){
+  document.getElementById("handCount").textContent = handednesses.length + (handednesses.length===1?" hand":" hands");
+  state.lastHandCount = handednesses.length;
+  const gNames = { pinch:"Pinch — grab / twist to rotate", fist:"Fist — orbiting camera", open:"Open palm — swipe to fling", point:"Pointing", neutral:"—" };
+  const signNames = { peace:"✌️ Peace — duplicate", twopoint:"👆👆 Two-point — teleport to hand", three:"🤟 Three — undo", four:"🖖 Four — redo", thumbsup:"👍 Thumbs up — lock" };
+  const topSign = signs && signs.find(s=>s.sign && s.confidence>0.5);
+  const top = gestures[0];
+  document.getElementById("gestureName").textContent = state._hudGesture || (topSign ? signNames[topSign.sign] : (top ? (gNames[top.gesture]||top.gesture) : "—"));
+  state._hudGesture = null;
+  const conf = top ? Math.round(top.confidence*100) : 0;
+  document.getElementById("confVal").textContent = conf+"%";
+  document.getElementById("confBar").style.width = conf+"%";
+  document.getElementById("badgeL").classList.toggle("on", handednesses.some(h=>h[0]?.categoryName==="Left"));
+  document.getElementById("badgeR").classList.toggle("on", handednesses.some(h=>h[0]?.categoryName==="Right"));
+}
+
+/* ======================================================================
+   11. TOOL / KEYBOARD / TOP-BAR HANDLERS
+====================================================================== */
+function handleTool(id){
+  switch(id){
+    case "cube": case "sphere": case "orb": case "atom": case "gear": case "dna": case "planet": case "screen":
+      spawnWithHistory(id, {}); break;
+    case "undo": undo(); break;
+    case "redo": redo(); break;
+    case "clear": clearScene(); pushHistory({undo:()=>{}, redo:()=>{}}); break;
+    case "draw": toggleDraw(); break;
+    case "screenshot": takeScreenshot(); break;
+    case "save": saveSession(); break;
+    case "import": importSession(); break;
+  }
+}
+function toggleDraw(){
+  state.drawMode = !state.drawMode;
+  document.querySelector('[data-tool="draw"]').classList.toggle("active", state.drawMode);
+  drawLayerEl.style.pointerEvents = "none";
+  announce(state.drawMode ? "Draw mode on" : "Draw mode off");
+}
+function takeScreenshot(){
+  const out = document.createElement("canvas");
+  out.width = innerWidth; out.height = innerHeight;
+  const octx = out.getContext("2d");
+  octx.fillStyle = "#0a0603"; octx.fillRect(0,0,out.width,out.height);
+  octx.save(); octx.scale(-1,1); octx.drawImage(videoEl, -out.width, 0, out.width, out.height); octx.restore();
+  octx.drawImage(renderer.domElement, 0,0,out.width,out.height);
+  octx.drawImage(drawLayerEl, 0,0,out.width,out.height);
+  const a = document.createElement("a");
+  a.download = `abhinaya-ai-${Date.now()}.png`;
+  a.href = out.toDataURL("image/png");
+  a.click();
+  announce("Screenshot saved");
+}
+function saveSession(){
+  const data = state.objects.map(o=>({
+    type:o.type, color:o.color,
+    x:o.mesh.position.x, y:o.mesh.position.y, z:o.mesh.position.z,
+    scale:o.mesh.scale.x, rx:o.mesh.rotation.x, ry:o.mesh.rotation.y, rz:o.mesh.rotation.z,
+    locked:o.locked
+  }));
+  const blob = new Blob([JSON.stringify({ mode: state.mode, objects: data }, null, 2)], { type:"application/json" });
+  const a = document.createElement("a");
+  a.download = `abhinaya-session-${Date.now()}.json`;
+  a.href = URL.createObjectURL(blob);
+  a.click();
+  announce("Session saved");
+}
+function importSession(){
+  const input = document.createElement("input");
+  input.type = "file"; input.accept = "application/json";
+  input.addEventListener("change", ()=>{
+    const file = input.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      try{
+        const data = JSON.parse(reader.result);
+        clearScene({silent:true});
+        (data.objects||[]).forEach(o=>{
+          const rec = createObject(o.type, { x:o.x,y:o.y,z:o.z, color:o.color, scale:o.scale });
+          rec.mesh.rotation.set(o.rx||0,o.ry||0,o.rz||0);
+          rec.locked = !!o.locked;
+        });
+        if(data.mode) setMode(data.mode);
+        announce("Session imported");
+      }catch(e){ toast("Couldn't read that session file"); }
+    };
+    reader.readAsText(file);
+  });
+  input.click();
+}
+
+/* keyboard shortcuts */
+window.addEventListener("keydown", (e)=>{
+  if(workspace.classList.contains("hidden")) return;
+  if(e.key==="Delete" && state.selected) deleteWithHistory(state.selected);
+  if(e.ctrlKey && e.key.toLowerCase()==="z" && !e.shiftKey) undo();
+  if(e.ctrlKey && (e.key.toLowerCase()==="y" || (e.shiftKey && e.key.toLowerCase()==="z"))) redo();
+  if(e.ctrlKey && e.key.toLowerCase()==="d"){ e.preventDefault(); duplicateSelected(); }
+  if(e.shiftKey && e.key.toLowerCase()==="c") clearScene();
+  if(e.ctrlKey && e.key.toLowerCase()==="s"){ e.preventDefault(); takeScreenshot(); }
+  if(e.key.toLowerCase()==="d" && !e.ctrlKey) toggleDraw();
+  if(e.key.toLowerCase()==="v") toggleVoice();
+  if(e.key.toLowerCase()==="t") toggleTheme();
+  if(e.key.toLowerCase()==="m" && !e.ctrlKey && recognition){ voiceManuallyOff = !voiceManuallyOff; setListening(!voiceManuallyOff); }
+  if(e.key==="+" || e.key==="=") camDist = Math.max(4, camDist-1);
+  if(e.key==="-" || e.key==="_") camDist = Math.min(22, camDist+1);
+  if(e.key.toLowerCase()==="h" && !e.ctrlKey) openModal("tutorialModal");
+  const n = parseInt(e.key);
+  if(n>=1 && n<=7) setMode(MODES[n-1].id);
+});
+
+/* top bar buttons */
+function toggleVoice(){
+  state.voice = !state.voice;
+  document.getElementById("voiceToggle").classList.toggle("active", state.voice);
+  document.getElementById("voiceToggle").textContent = state.voice ? "🔊" : "🔇";
+  toast(state.voice ? "Voice feedback on" : "Voice feedback off");
+}
+function toggleTheme(){
+  state.theme = state.theme==="dark" ? "light" : "dark";
+  document.body.setAttribute("data-theme", state.theme);
+  toast(`${state.theme} theme`);
+}
+document.getElementById("voiceToggle").addEventListener("click", toggleVoice);
+document.getElementById("themeToggle").addEventListener("click", toggleTheme);
+document.getElementById("shortcutsBtn").addEventListener("click", ()=>openModal("shortcutsModal"));
+document.getElementById("helpBtn").addEventListener("click", ()=>openModal("tutorialModal"));
+document.getElementById("a11yBtn").addEventListener("click", ()=>openModal("a11yModal"));
+document.getElementById("exitBtn").addEventListener("click", ()=>{
+  workspace.classList.add("hidden");
+  landing.classList.remove("hidden");
+  document.body.classList.remove("app-active");
+  window.scrollTo(0,0);
+});
+function openModal(id){ document.getElementById(id).classList.remove("hidden"); }
+document.querySelectorAll("[data-close]").forEach(b=> b.addEventListener("click", ()=> document.getElementById(b.dataset.close).classList.add("hidden")));
+
+/* accessibility panel wiring */
+function wireSwitch(id, get, set){
+  const el = document.getElementById(id);
+  el.classList.toggle("on", get());
+  el.addEventListener("click", ()=>{ set(!get()); el.classList.toggle("on", get()); });
+}
+wireSwitch("swMotion", ()=>state.reduceMotion, (v)=>{ state.reduceMotion=v; document.body.setAttribute("data-reduce-motion", v); });
+wireSwitch("swText", ()=> document.body.getAttribute("data-textsize")==="large", (v)=> document.body.setAttribute("data-textsize", v?"large":"normal"));
+wireSwitch("swContrast", ()=>document.body.classList.contains("high-contrast"), (v)=> document.body.classList.toggle("high-contrast", v));
+document.getElementById("sensSlider").addEventListener("input", (e)=>{ state.sensitivity = +e.target.value; });
+const aiKeyInputEl = document.getElementById("aiKeyInput");
+aiKeyInputEl.value = state.aiKey;
+aiKeyInputEl.addEventListener("change", (e)=>{
+  const key = e.target.value.trim();
+  state.aiKey = key;
+  try{ localStorage.setItem("abhinaya_ai_key", key); }catch(err){}
+  toast(key ? "Jarvis AI chat connected" : "Jarvis AI chat disabled");
+});
+
+/* ======================================================================
+   11b. VOICE COMMANDS — talk to the workspace, not just it talking to you
+====================================================================== */
+const COLOR_WORDS = { cyan:"#2be9ff", blue:"#2be9ff", purple:"#a24bff", violet:"#a24bff", pink:"#ff4d9e", magenta:"#ff4d9e", green:"#39ffb0", yellow:"#ffd23f", orange:"#ff7a3d", red:"#ff4d6d" };
+const OBJECT_WORDS = { cube:"cube", box:"cube", square:"cube", sphere:"sphere", ball:"sphere", circle:"sphere", orb:"orb", energy:"orb", star:"orb", atom:"atom", molecule:"atom", gear:"gear", cog:"gear", dna:"dna", helix:"dna", planet:"planet", globe:"planet", world:"planet", earth:"planet", screen:"screen", panel:"screen", monitor:"screen" };
+const SPAWN_VERBS = /\b(spawn|create|make(?:\s+me)?|add|give me|put|show me|another|i want|bring|generate)\b/;
+let recognition = null;
+let voiceManuallyOff = true;
+let restartTimer = null;
+
+function initVoiceCommands(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = document.getElementById("micToggle");
+  const isSecure = location.protocol==="https:" || location.hostname==="localhost" || location.hostname==="127.0.0.1";
+  if(!SR){
+    micBtn.title = "Voice commands aren't supported in this browser (try Chrome or Edge)";
+    micBtn.style.opacity = 0.4;
+    return;
+  }
+  if(!isSecure){
+    micBtn.title = "Voice commands need HTTPS (or localhost) to access the microphone";
+    micBtn.style.opacity = 0.4;
+    micBtn.addEventListener("click", ()=> toast("Voice commands require a secure (https://) connection"));
+    return;
+  }
+  recognition = new SR();
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.lang = "en-US";
+
+  recognition.onresult = (event)=>{
+    const transcript = event.results[event.results.length-1][0].transcript.trim();
+    if(!transcript) return;
+    if(looksLikeEcho(transcript)) return; // mic likely heard Jarvis's own voice — ignore
+    handleVoiceCommand(transcript);
+  };
+  recognition.onerror = (e)=>{
+    if(e.error==="not-allowed" || e.error==="service-not-allowed"){
+      toast("Microphone access denied — allow microphone access in your browser's site settings");
+      setListening(false); voiceManuallyOff = true;
+    } else if(e.error==="audio-capture"){
+      toast("No microphone found");
+      setListening(false); voiceManuallyOff = true;
+    } else if(e.error==="language-not-supported"){
+      toast("Voice language not supported in this browser");
+      setListening(false); voiceManuallyOff = true;
+    }
+    // other errors (no-speech, aborted, network) are routine — the restart loop below recovers
+  };
+  recognition.onend = ()=>{
+    setListeningIndicator(false);
+    if(!voiceManuallyOff){
+      clearTimeout(restartTimer);
+      restartTimer = setTimeout(()=>{ try{ recognition.start(); setListeningIndicator(true); }catch(e){} }, 300);
+    }
+  };
+
+  micBtn.addEventListener("click", ()=>{
+    voiceManuallyOff = !voiceManuallyOff;
+    setListening(!voiceManuallyOff);
+  });
+}
+function setListening(on){
+  const micBtn = document.getElementById("micToggle");
+  micBtn.classList.toggle("active", on);
+  if(on){
+    try{ recognition.start(); setListeningIndicator(true); announce("Voice commands on", "Listening for commands"); }
+    catch(e){ /* already started */ }
+  } else {
+    try{ recognition.stop(); }catch(e){}
+    setListeningIndicator(false);
+    toast("Voice commands off");
+  }
+}
+function setListeningIndicator(on){
+  document.getElementById("listeningPill").classList.toggle("hidden", !on);
+}
+function speakThenResume(msg){
+  if(msg !== "I didn't catch a command for that") state._noMatchStreak = 0;
+  const honored = `${msg}, Lord Abhinaya`;
+  // pause the mic while we talk, so the AI doesn't hear its own voice as a new command
+  if(recognition && !voiceManuallyOff){ try{ recognition.stop(); }catch(e){} }
+  if("speechSynthesis" in window && state.voice){
+    rememberSpoken(honored);
+    const u = new SpeechSynthesisUtterance(honored);
+    u.rate = 1.05; u.onend = ()=>{ setTimeout(()=>{ if(recognition && !voiceManuallyOff){ try{ recognition.start(); }catch(e){} } }, 400); };
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  } else if(recognition && !voiceManuallyOff){
+    setTimeout(()=>{ try{ recognition.start(); }catch(e){} }, 200);
+  }
+  toast(honored);
+}
+function handleVoiceCommand(raw){
+  const text = raw.toLowerCase();
+  toast(`Heard: "${raw}"`);
+
+  // spawn <object> — with a broad set of trigger phrases, and an optional color in the same sentence
+  for(const [word,type] of Object.entries(OBJECT_WORDS)){
+    if(text.includes(word) && SPAWN_VERBS.test(text)){
+      let color = null;
+      for(const [cw,hex] of Object.entries(COLOR_WORDS)){ if(text.includes(cw)){ color = hex; break; } }
+      spawnWithHistory(type, color ? {color} : {});
+      speakThenResume(`${type} spawned`);
+      return;
+    }
+  }
+  // color <selected>
+  for(const [word,hex] of Object.entries(COLOR_WORDS)){
+    if(text.includes(word) && (text.includes("color")||text.includes("make it")||text.includes("turn it")||text.includes("change"))){
+      if(state.selected){ const prev = state.selected.color; applyColor(state.selected, hex); pushHistory({undo:()=>applyColor(state.selected,prev), redo:()=>applyColor(state.selected,hex)}); speakThenResume(`Color changed to ${word}`); }
+      else speakThenResume("Nothing is selected to recolor");
+      return;
+    }
+  }
+  if(text.includes("undo")){ undo(); speakThenResume("Undone"); return; }
+  if(text.includes("redo")){ redo(); speakThenResume("Redone"); return; }
+  if(text.includes("delete") || text.includes("remove")){
+    if(state.selected){ deleteWithHistory(state.selected); speakThenResume("Deleted"); }
+    else speakThenResume("Nothing is selected to delete");
+    return;
+  }
+  if(text.includes("duplicate") || text.includes("copy")){
+    if(state.selected){ duplicateSelected(); speakThenResume("Duplicated"); }
+    else speakThenResume("Nothing is selected to duplicate");
+    return;
+  }
+  if(text.includes("lock")){ if(state.selected){ state.selected.locked = !state.selected.locked; document.getElementById("lockBtn").textContent = state.selected.locked?"🔓 Unlock":"🔒 Lock"; speakThenResume(state.selected.locked?"Locked":"Unlocked"); } return; }
+  if(text.includes("clear")){ clearScene(); speakThenResume("Scene cleared"); return; }
+  if(text.includes("screenshot") || text.includes("capture")){ takeScreenshot(); speakThenResume("Screenshot saved"); return; }
+  if(text.includes("save")){ saveSession(); speakThenResume("Session saved"); return; }
+  if(text.includes("draw")){ toggleDraw(); speakThenResume(state.drawMode?"Drawing on":"Drawing off"); return; }
+  if(text.includes("light theme")){ if(state.theme!=="light") toggleTheme(); speakThenResume("Light theme"); return; }
+  if(text.includes("dark theme")){ if(state.theme!=="dark") toggleTheme(); speakThenResume("Dark theme"); return; }
+  if(text.includes("zoom in")){ camDist = Math.max(4, camDist-2); speakThenResume("Zooming in"); return; }
+  if(text.includes("zoom out")){ camDist = Math.min(22, camDist+2); speakThenResume("Zooming out"); return; }
+  if(text.includes("fling") || text.includes("throw it") || text.includes("send it flying")){
+    if(state.selected && !state.selected.locked){
+      state.selected.velocity = state.selected.velocity || new THREE.Vector3();
+      state.selected.velocity.set((Math.random()-0.5)*6, (Math.random())*3, 0);
+      speakThenResume("Sent flying");
+    } else speakThenResume("Nothing is selected to fling");
+    return;
+  }
+  if(text.includes("help") || text.includes("gesture guide") || text.includes("show gestures")){ openModal("tutorialModal"); speakThenResume("Here's the gesture guide"); return; }
+
+  if(text.includes("bigger") || text.includes("grow") || text.includes("scale up") || text.includes("make it larger")){
+    if(state.selected && !state.selected.locked){
+      const s = Math.min(4, state.selected.mesh.scale.x*1.3);
+      state.selected.mesh.scale.setScalar(s);
+      speakThenResume("Made it bigger");
+    } else speakThenResume("Nothing is selected to resize");
+    return;
+  }
+  if(text.includes("smaller") || text.includes("shrink") || text.includes("scale down") || text.includes("make it tiny")){
+    if(state.selected && !state.selected.locked){
+      const s = Math.max(0.25, state.selected.mesh.scale.x*0.75);
+      state.selected.mesh.scale.setScalar(s);
+      speakThenResume("Made it smaller");
+    } else speakThenResume("Nothing is selected to resize");
+    return;
+  }
+  if(text.includes("how many object") || text.includes("object count")){
+    speakThenResume(`There ${state.objects.length===1?"is":"are"} ${state.objects.length} object${state.objects.length===1?"":"s"} in the scene`);
+    return;
+  }
+  if(text.includes("how many hand") || text.includes("hands do you see") || text.includes("hands can you see")){
+    const n = state.lastHandCount||0;
+    speakThenResume(n===0 ? "I don't see any hands right now" : `I see ${n} hand${n===1?"":"s"}`);
+    return;
+  }
+  if((text.includes("what mode") || text.includes("which mode") || text.includes("current mode")) ){
+    const m = MODES.find(mm=>mm.id===state.mode);
+    speakThenResume(`You're in ${m?m.label:state.mode} mode`);
+    return;
+  }
+  if(text.includes("who are you") || text.includes("your name") || text.includes("who made you") || text.includes("who built you") || text.includes("who created you")){
+    speakThenResume("I'm Abhinaya AI, a holographic workspace built by Abhinaya Tripathee, running entirely in your browser");
+    return;
+  }
+  if(text.includes("what can you do") || text.includes("what commands") || text.includes("what do you understand") || text.includes("list commands")){
+    openModal("tutorialModal");
+    speakThenResume("I can spawn and recolor objects, undo, redo, duplicate, delete, lock, draw, zoom, fling, switch modes, and take screenshots. Here's the full guide");
+    return;
+  }
+  if(text.includes("what is the fps") || text.includes("what's the fps") || text.includes("frame rate")){
+    speakThenResume(`Running at ${state.fps} frames per second`);
+    return;
+  }
+  if(text.includes("what's selected") || text.includes("what is selected") || text.includes("what do i have selected")){
+    speakThenResume(state.selected ? `A ${state.selected.type} is selected` : "Nothing is selected right now");
+    return;
+  }
+
+  for(const m of MODES){
+    if(text.includes(m.label.toLowerCase()) && (text.includes("mode")||text.includes("switch")||text.includes("go to"))){
+      setMode(m.id); speakThenResume(`${m.label} mode`); return;
+    }
+  }
+  if(text.includes("stop listening")){ voiceManuallyOff = true; setListening(false); return; }
+
+  // last resort: if they just said the object name with no other recognized command in the sentence
+  for(const [word,type] of Object.entries(OBJECT_WORDS)){
+    if(text.includes(word)){
+      let color = null;
+      for(const [cw,hex] of Object.entries(COLOR_WORDS)){ if(text.includes(cw)){ color = hex; break; } }
+      spawnWithHistory(type, color ? {color} : {});
+      speakThenResume(`${type} spawned`);
+      return;
+    }
+  }
+
+  if(state.aiKey){
+    askJarvisAI(raw);
+    return;
+  }
+
+  // If we keep hearing something that matches no command, over and over in a row, it's
+  // very likely the mic picking up Jarvis's own voice through the speaker rather than the
+  // user actually talking — auto-pause listening instead of looping forever.
+  state._noMatchStreak = (state._noMatchStreak||0) + 1;
+  if(state._noMatchStreak >= 3){
+    state._noMatchStreak = 0;
+    voiceManuallyOff = true;
+    setListening(false);
+    toast("Voice paused — it may be hearing itself. Use headphones, then tap the mic to resume.");
+    return;
+  }
+  speakThenResume("I didn't catch a command for that");
+}
+
+/* ---------- Jarvis free-form AI conversation (optional — needs an OpenRouter API key,
+   pasted into Accessibility settings and saved only in this browser) ---------- */
+function speakAIThenResume(msg){
+  // like speakThenResume, but no forced "Lord Abhinaya" suffix — the AI already
+  // addresses the user naturally as part of its own reply.
+  if(recognition && !voiceManuallyOff){ try{ recognition.stop(); }catch(e){} }
+  if("speechSynthesis" in window && state.voice){
+    rememberSpoken(msg);
+    const u = new SpeechSynthesisUtterance(msg);
+    u.rate = 1.05; u.onend = ()=>{ setTimeout(()=>{ if(recognition && !voiceManuallyOff){ try{ recognition.start(); }catch(e){} } }, 400); };
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  } else if(recognition && !voiceManuallyOff){
+    setTimeout(()=>{ try{ recognition.start(); }catch(e){} }, 200);
+  }
+  toast(msg);
+}
+const JARVIS_SYSTEM_PROMPT = "You are Jarvis, the voice assistant living inside a browser-based holographic hand-gesture workspace called Abhinaya AI. You address the user as 'Lord Abhinaya', but stay warm, witty, and casual — like a clever friend, not a formal butler. Keep replies SHORT: 1–2 sentences, since they are read aloud by text-to-speech and long replies feel awkward spoken. If asked to do something the app itself handles by gesture or command (spawning objects, changing color, undo, etc.), gently remind them they can just say or gesture that directly instead of asking you.";
+async function askJarvisAI(userText){
+  if(state._aiBusy) return; // don't stack overlapping requests if the user talks fast
+  state._aiBusy = true;
+  state._noMatchStreak = 0;
+  toast("Jarvis is thinking…");
+  state._aiHistory = state._aiHistory || [];
+  try{
+    const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "authorization": `Bearer ${state.aiKey}`
+      },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini",
+        max_tokens: 220,
+        messages: [
+          { role:"system", content: JARVIS_SYSTEM_PROMPT },
+          ...state._aiHistory,
+          { role:"user", content: userText }
+        ]
+      })
+    });
+    const data = await resp.json().catch(()=>({}));
+    const reply = data.choices?.[0]?.message?.content?.trim();
+    if(!resp.ok || !reply){
+      speakAIThenResume(data.error?.message || "Sorry, I couldn't reach my brain just now — check your API key in Accessibility settings.");
+    } else {
+      state._aiHistory.push({ role:"user", content:userText }, { role:"assistant", content:reply });
+      if(state._aiHistory.length>12) state._aiHistory = state._aiHistory.slice(-12);
+      speakAIThenResume(reply);
+    }
+  }catch(e){
+    speakAIThenResume("Sorry, I couldn't reach my brain just now — check your connection.");
+  }finally{
+    state._aiBusy = false;
+  }
+}
+
+/* ======================================================================
+   12. INIT WORKSPACE
+====================================================================== */
+const camStatusEl = document.getElementById("camStatus");
+const camStatusText = document.getElementById("camStatusText");
+function showCamError(msg){
+  camStatusText.textContent = msg;
+  camStatusEl.classList.remove("hidden");
+}
+function hideCamError(){ camStatusEl.classList.add("hidden"); }
+document.getElementById("camRetryBtn").addEventListener("click", async ()=>{
+  camStatusText.textContent = "Requesting camera access…";
+  const { stream, error } = await getCameraStream({ video:{ width:960, height:720 } });
+  if(error){ showCamError(error); return; }
+  await playVideo(videoEl, stream);
+  hideCamError();
+  announce("Camera connected");
+});
+
+async function initWorkspace(existingStream){
+  buildModeTabs();
+  buildToolbar();
+  initThree();
+  if(existingStream){
+    await playVideo(videoEl, existingStream);
+    hideCamError();
+  } else {
+    const { stream, error } = await getCameraStream({ video:{ width:960, height:720 } });
+    if(error){ showCamError(error); }
+    else { await playVideo(videoEl, stream); hideCamError(); }
+  }
+  function syncCanvasSize(){
+    skeletonCanvas.width = innerWidth; skeletonCanvas.height = innerHeight;
+  }
+  window.addEventListener("resize", syncCanvasSize); syncCanvasSize();
+
+  await loadHandLandmarker().catch(()=> toast("Hand tracking failed to load — check your connection"));
+  initVoiceCommands();
+  animate();
+  detectLoop();
+  setMode("creative");
+  announce("Workspace ready, Lord Abhinaya");
+}
+
+/* ======================================================================
+   13. PWA REGISTRATION
+====================================================================== */
+if("serviceWorker" in navigator){
+  window.addEventListener("load", ()=>{
+    navigator.serviceWorker.register("sw.js").catch(()=>{});
+  });
+}
+
+</script>
+</body>
+</html>
